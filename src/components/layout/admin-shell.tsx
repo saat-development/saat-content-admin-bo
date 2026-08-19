@@ -1,0 +1,396 @@
+'use client';
+
+import {
+  BarChart3,
+  ChevronDown,
+  History,
+  Images,
+  LayoutDashboard,
+  LayoutGrid,
+  Link2,
+  Menu,
+  Search,
+  Settings,
+  Wifi,
+} from 'lucide-react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useEffect, useSyncExternalStore, useRef, useState } from 'react';
+
+import {
+  getAccessToken,
+  getAccessTokenClaims,
+  subscribeToAuthStorage,
+} from '@/lib/auth/token-storage';
+import { PROJECTS, type ProjectSlug, resolveProjectSlug } from '@/lib/projects';
+import { cn } from '@/lib/utils';
+
+const LAST_PROJECT_KEY = 'saat_last_project';
+
+function getLastProject(): ProjectSlug {
+  if (typeof window === 'undefined') return 'water';
+  const stored = window.sessionStorage.getItem(LAST_PROJECT_KEY);
+  if (stored === 'water' || stored === 'wash') return stored;
+  return 'water';
+}
+
+function saveLastProject(slug: ProjectSlug): void {
+  if (typeof window === 'undefined') return;
+  window.sessionStorage.setItem(LAST_PROJECT_KEY, slug);
+}
+
+function getProjectSlug(pathname: string): ProjectSlug | null {
+  return resolveProjectSlug(pathname.split('/')[2]);
+}
+
+function isNavActive(
+  href: string,
+  match: 'exact' | 'prefix',
+  pathname: string,
+): boolean {
+  if (match === 'prefix') {
+    return pathname.startsWith(href);
+  }
+  return pathname === href;
+}
+
+function readEmail(): string {
+  const token = getAccessToken();
+  if (!token) return 'admin@saat.com';
+  const claims = getAccessTokenClaims(token);
+  return claims?.email ?? 'admin@saat.com';
+}
+
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const email = useSyncExternalStore(subscribeToAuthStorage, readEmail, () => 'admin@saat.com');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const emailLocalPart = email.split('@')[0] ?? '';
+  const displayName = emailLocalPart.charAt(0).toUpperCase() + emailLocalPart.slice(1) || 'Admin';
+  const initials = emailLocalPart.slice(0, 2).toUpperCase() || 'AR';
+
+  const urlSlug = getProjectSlug(pathname);
+  const isGlobalRoute = urlSlug === null;
+
+  const slug = urlSlug ?? getLastProject();
+  if (urlSlug) saveLastProject(urlSlug);
+
+  const project = PROJECTS[slug];
+  const otherSlug = slug === 'water' ? 'wash' : 'water';
+
+  const switchHref = isGlobalRoute
+    ? `/admin/${otherSlug}/dashboard`
+    : pathname.startsWith(`/admin/${slug}/`)
+      ? pathname.replace(`/admin/${slug}/`, `/admin/${otherSlug}/`)
+      : `/admin/${otherSlug}/dashboard`;
+
+  const navGroups = [
+    {
+      label: 'MAIN',
+      items: [
+        { href: `/admin/${slug}/dashboard`, label: 'Dashboard', icon: LayoutDashboard, match: 'exact' as const },
+      ],
+    },
+    {
+      label: 'CONTENT',
+      items: [
+        { href: `/admin/${slug}/cms`, label: 'CMS Sections', icon: LayoutGrid, match: 'prefix' as const },
+        { href: `/admin/${slug}/media`, label: 'Media Library', icon: Images, match: 'prefix' as const },
+      ],
+    },
+    {
+      label: 'MONITORING',
+      items: [
+        { href: `/admin/${slug}/analytics`, label: 'Analytics', icon: BarChart3, match: 'prefix' as const },
+        { href: `/admin/${slug}/integration-status`, label: 'Integration Status', icon: Wifi, match: 'prefix' as const },
+      ],
+    },
+    {
+      label: 'CONFIGURATION',
+      items: [
+        { href: `/admin/${slug}/settings/site`, label: 'Site Settings', icon: Settings, match: 'prefix' as const },
+        { href: `/admin/${slug}/settings/saatmenu`, label: 'SaatMenu Settings', icon: Link2, match: 'prefix' as const },
+      ],
+    },
+    {
+      label: 'SYSTEM',
+      items: [
+        { href: '/admin/activity-logs', label: 'Activity Logs', icon: History, match: 'exact' as const },
+      ],
+    },
+  ];
+
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-saat-bg">
+
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          onKeyDown={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={cn(
+          'flex w-[250px] shrink-0 flex-col border-r border-saat-border bg-white',
+          'fixed inset-y-0 left-0 z-40 transition-transform duration-200 lg:static lg:translate-x-0',
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full',
+        )}
+      >
+
+        <div className="flex items-center gap-2.5 px-3 pt-4 pb-3.5">
+          <Image src="/image/auth/saat-logo.png" alt="SAAT" width={34} height={34} className="rounded-full" />
+          <div>
+            <div className="text-[17px] font-semibold text-saat-ink">SAAT Admin</div>
+            <div className="text-xs text-saat-muted">Content Management</div>
+          </div>
+        </div>
+
+        <Link
+          href={switchHref}
+          onClick={() => setSidebarOpen(false)}
+          className="mx-1 mb-4 flex items-center gap-2.5 rounded-lg border border-saat-border bg-[#FBFCFE] px-2.5 py-2.5 transition-colors hover:bg-slate-50"
+        >
+          <span className="size-2.5 rounded-full" style={{ background: project.accent }} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-saat-ink">{project.label}</span>
+            <span className="block text-xs text-saat-muted">{project.shortLabel} Workspace</span>
+          </span>
+          <ChevronDown className="size-4 shrink-0 text-saat-muted" />
+        </Link>
+
+        <nav className="min-h-0 flex-1 overflow-y-auto pb-2">
+          {navGroups.map((group) => (
+            <div key={group.label}>
+              <div className="px-2.5 pt-2 pb-1 text-[10px] font-extrabold tracking-[0.08em] text-[#9AA5B4]">
+                {group.label}
+              </div>
+
+              {group.items.map((item) => {
+                const active = isNavActive(item.href, item.match, pathname);
+                const Icon = item.icon;
+
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setSidebarOpen(false)}
+                    className={cn(
+                      'mx-1 flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors',
+                      active
+                        ? 'bg-[#EAF2FF] font-bold text-saat-blue'
+                        : 'text-[#4F5D73] hover:bg-slate-100',
+                    )}
+                  >
+                    <Icon className="size-4 shrink-0" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        <Link href="/admin/profile" onClick={() => setSidebarOpen(false)} className="flex items-center gap-2.5 border-t border-saat-border px-3 pt-3.5 pb-1">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#E9EEF5] text-xs font-bold text-saat-ink">
+            {initials}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-xs font-semibold text-saat-ink">{displayName}</span>
+            <span className="block truncate text-[10px] text-saat-muted">{email}</span>
+          </span>
+        </Link>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+
+        <header className="flex h-[66px] shrink-0 items-center gap-4 border-b border-saat-border bg-white px-[22px]">
+          <button
+            type="button"
+            className="text-saat-muted transition-colors hover:text-saat-ink lg:hidden"
+            aria-label="Toggle sidebar"
+            onClick={() => setSidebarOpen((prev) => !prev)}
+          >
+            <Menu className="size-5" />
+          </button>
+
+          <button
+            type="button"
+            className="hidden h-9 w-[390px] items-center rounded-lg border border-saat-border bg-[#F9FAFB] px-3 text-xs text-[#7C8798] md:flex"
+            onClick={() => setSearchOpen(true)}
+          >
+            <Search className="mr-2 size-4" />
+            Search SAAT Admin...
+            <span className="ml-auto rounded border border-saat-border bg-white px-1.5 py-0.5 text-[10px] text-saat-muted">
+              Ctrl K
+            </span>
+          </button>
+
+          <div className="flex-1" />
+
+          <Link href="/admin/profile" className="flex items-center gap-2 text-xs">
+            <span className="grid size-8 place-items-center rounded-full bg-[#E9EEF5] text-xs font-bold text-saat-ink">
+              {initials}
+            </span>
+            <span className="hidden sm:block">
+              <span className="block font-semibold text-saat-ink">{displayName}</span>
+              <span className="block text-[10px] text-saat-muted">Administrator</span>
+            </span>
+            <ChevronDown className="size-4 text-saat-muted" />
+          </Link>
+        </header>
+
+        <main className="min-h-0 flex-1 overflow-y-auto p-[27px_28px_36px]">
+          {children}
+        </main>
+      </div>
+
+      {searchOpen && (
+        <SearchDialog slug={slug} onClose={() => setSearchOpen(false)} />
+      )}
+    </div>
+  );
+}
+
+const SEARCHABLE_PAGES = [
+  { label: 'Dashboard', path: 'dashboard' },
+  { label: 'CMS Sections', path: 'cms' },
+  { label: 'Media Library', path: 'media' },
+  { label: 'Site Settings', path: 'settings/site' },
+  { label: 'SaatMenu Settings', path: 'settings/saatmenu' },
+  { label: 'Analytics', path: 'analytics' },
+  { label: 'Integration Status', path: 'integration-status' },
+];
+
+function SearchDialog({ slug, onClose }: { slug: string; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  const filtered = SEARCHABLE_PAGES.filter((page) =>
+    page.label.toLowerCase().includes(query.toLowerCase()),
+  );
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    dialog.showModal();
+    inputRef.current?.focus();
+
+    return () => {
+      dialog.close();
+    };
+  }, []);
+
+  function handleKeyDown(e: React.KeyboardEvent) {
+    if (e.key === 'Escape') {
+      onClose();
+      return;
+    }
+
+    if (e.key === 'Tab') {
+      const focusable = dialogRef.current?.querySelectorAll(
+        'input, a[href], button:not([disabled])',
+      );
+      if (!focusable || focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        (last as HTMLElement).focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        (first as HTMLElement).focus();
+      }
+    }
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const links = listRef.current?.querySelectorAll('a');
+      if (!links || links.length === 0) return;
+
+      const currentIndex = Array.from(links).findIndex(
+        (el) => el === document.activeElement,
+      );
+
+      let nextIndex: number;
+      if (e.key === 'ArrowDown') {
+        nextIndex = currentIndex < links.length - 1 ? currentIndex + 1 : 0;
+      } else {
+        nextIndex = currentIndex > 0 ? currentIndex - 1 : links.length - 1;
+      }
+
+      (links[nextIndex] as HTMLElement).focus();
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      className="fixed top-[15vh] m-0 w-full max-w-lg rounded-xl border border-saat-border bg-transparent p-0 shadow-2xl backdrop:bg-black/40"
+    >
+      <div
+        className="rounded-xl bg-white"
+        onKeyDown={handleKeyDown}
+      >
+        <div className="flex items-center gap-3 border-b border-saat-border px-4 py-3">
+          <Search className="size-4 shrink-0 text-saat-muted" />
+          <input
+            ref={inputRef}
+            type="text"
+            placeholder="Search pages..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="flex-1 bg-transparent text-sm text-saat-ink outline-none placeholder:text-saat-muted"
+          />
+          <kbd className="rounded border border-saat-border bg-[#F9FAFB] px-1.5 py-0.5 text-[10px] text-saat-muted">
+            Esc
+          </kbd>
+        </div>
+
+        <ul ref={listRef} className="max-h-64 overflow-y-auto p-2">
+          {filtered.length === 0 ? (
+            <li className="px-3 py-6 text-center text-xs text-saat-muted">
+              No pages found.
+            </li>
+          ) : (
+            filtered.map((page, i) => (
+              <li key={page.path}>
+                <Link
+                  href={`/admin/${slug}/${page.path}`}
+                  onClick={onClose}
+                  tabIndex={i === 0 ? 0 : -1}
+                  className="flex items-center rounded-lg px-3 py-2 text-sm text-saat-ink transition-colors hover:bg-slate-100 focus:bg-slate-100 focus:outline-none"
+                >
+                  {page.label}
+                </Link>
+              </li>
+            ))
+          )}
+        </ul>
+      </div>
+    </dialog>
+  );
+}

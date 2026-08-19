@@ -27,6 +27,14 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-saat-blue: #0052cc;
+  --color-saat-dark: #003d99;
+  --color-saat-water: #00b8d9;
+  --color-saat-wash: #36b37e;
+  --color-saat-ink: #172b4d;
+  --color-saat-muted: #6b778c;
+  --color-saat-border: #dfe1e6;
+  --color-saat-bg: #f4f5f7;
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
