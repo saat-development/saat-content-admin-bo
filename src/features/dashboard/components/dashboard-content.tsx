@@ -71,10 +71,10 @@ function PanelCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-[11px] border border-saat-border bg-white">
+    <section className="border-saat-border overflow-hidden rounded-[11px] border bg-white">
       <div className="border-b border-[#EDF0F4] px-[17px] py-[15px]">
-        <h3 className="text-sm font-semibold text-saat-ink">{title}</h3>
-        {subtitle && <p className="mt-1 text-xs text-saat-muted">{subtitle}</p>}
+        <h3 className="text-saat-ink text-sm font-semibold">{title}</h3>
+        {subtitle && <p className="text-saat-muted mt-1 text-xs">{subtitle}</p>}
       </div>
       {children}
     </section>
@@ -83,9 +83,9 @@ function PanelCard({
 
 function StatCard({ label, value, hint }: { label: string; value: number; hint: string }) {
   return (
-    <div className="rounded-[11px] border border-saat-border bg-white p-[17px]">
-      <div className="text-xs font-bold text-saat-muted">{label}</div>
-      <div className="mt-[11px] text-[27px] font-semibold text-saat-ink">
+    <div className="border-saat-border rounded-[11px] border bg-white p-[17px]">
+      <div className="text-saat-muted text-xs font-bold">{label}</div>
+      <div className="text-saat-ink mt-[11px] text-[27px] font-semibold">
         {value === -1 ? '—' : value}
       </div>
       <div className="mt-[3px] text-[10px] text-[#8792A4]">{hint}</div>
@@ -93,23 +93,15 @@ function StatCard({ label, value, hint }: { label: string; value: number; hint: 
   );
 }
 
-function DashboardError({
-  onRetry,
-  isRetrying,
-}: {
-  onRetry: () => void;
-  isRetrying: boolean;
-}) {
+function DashboardError({ onRetry, isRetrying }: { onRetry: () => void; isRetrying: boolean }) {
   return (
     <div className="flex min-h-full items-center justify-center py-24">
       <div className="flex max-w-md flex-col items-center gap-3 text-center">
         <div className="flex size-11 items-center justify-center rounded-full bg-red-50 text-red-600">
           <TriangleAlert className="size-5" />
         </div>
-        <h2 className="text-lg font-semibold text-saat-ink">Couldn&apos;t load the dashboard</h2>
-        <p className="text-sm text-saat-muted">
-          Check that the API is running and try again.
-        </p>
+        <h2 className="text-saat-ink text-lg font-semibold">Couldn&apos;t load the dashboard</h2>
+        <p className="text-saat-muted text-sm">Check that the API is running and try again.</p>
         <Button variant="outline" onClick={onRetry} disabled={isRetrying}>
           <RefreshCw className="size-4" />
           Retry
@@ -135,7 +127,7 @@ export function DashboardContent({ slug }: { slug: string }) {
 
         <div className="mb-4 grid grid-cols-1 gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="rounded-[11px] border border-saat-border bg-white p-[17px]">
+            <div key={i} className="border-saat-border rounded-[11px] border bg-white p-[17px]">
               <Skeleton className="h-3 w-24" />
               <Skeleton className="mt-3 h-7 w-14" />
               <Skeleton className="mt-2 h-2.5 w-32" />
@@ -143,10 +135,12 @@ export function DashboardContent({ slug }: { slug: string }) {
           ))}
         </div>
 
-        <div className="mb-4 rounded-[11px] border border-saat-border bg-white p-[17px]">
+        <div className="border-saat-border mb-4 rounded-[11px] border bg-white p-[17px]">
           <Skeleton className="h-4 w-32" />
           <div className="mt-4 space-y-3">
-            {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-4 w-full" />)}
+            {[1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-4 w-full" />
+            ))}
           </div>
         </div>
       </div>
@@ -164,7 +158,11 @@ export function DashboardContent({ slug }: { slug: string }) {
           <TriangleAlert className="size-4 shrink-0 text-amber-500" />
           <span>
             Activity data failed to load.{' '}
-            <button type="button" className="font-semibold underline" onClick={() => void refetch()}>
+            <button
+              type="button"
+              className="font-semibold underline"
+              onClick={() => void refetch()}
+            >
               Retry
             </button>
           </span>
@@ -174,23 +172,39 @@ export function DashboardContent({ slug }: { slug: string }) {
       <header className="mb-5 flex items-start justify-between gap-4">
         <div>
           <div className="flex items-center">
-            <h1 className="text-[25px] font-semibold text-saat-ink">Dashboard</h1>
-            <span className="ml-2.5 inline-flex items-center gap-1.5 rounded-full border border-saat-border bg-white px-2 py-1 text-xs">
+            <h1 className="text-saat-ink text-[25px] font-semibold">Dashboard</h1>
+            <span className="border-saat-border ml-2.5 inline-flex items-center gap-1.5 rounded-full border bg-white px-2 py-1 text-xs">
               <span className="size-[7px] rounded-full" style={{ background: project.accent }} />
               {project.label}
             </span>
           </div>
-          <p className="mt-1.5 text-xs text-saat-muted">
+          <p className="text-saat-muted mt-1.5 text-xs">
             Overview of your {project.label} workspace.
           </p>
         </div>
       </header>
 
       <section className="mb-4 grid grid-cols-1 gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="CMS Sections" value={data.sectionStats.total} hint="Total content sections" />
-        <StatCard label="Published" value={data.sectionStats.published} hint="Published CMS sections" />
-        <StatCard label="Media Assets" value={data.mediaAssetCount} hint="Images and uploaded media" />
-        <StatCard label="Recent Actions" value={data.auditDisabled || data.auditError ? -1 : data.actionsToday} hint="Admin actions today" />
+        <StatCard
+          label="CMS Sections"
+          value={data.sectionStats.total}
+          hint="Total content sections"
+        />
+        <StatCard
+          label="Published"
+          value={data.sectionStats.published}
+          hint="Published CMS sections"
+        />
+        <StatCard
+          label="Media Assets"
+          value={data.mediaAssetCount}
+          hint="Images and uploaded media"
+        />
+        <StatCard
+          label="Recent Actions"
+          value={data.auditDisabled || data.auditError ? -1 : data.actionsToday}
+          hint="Admin actions today"
+        />
       </section>
 
       <section className="mb-4">
@@ -201,7 +215,7 @@ export function DashboardContent({ slug }: { slug: string }) {
                 <tr key={row.key} className="border-b border-[#EDF0F4] last:border-0">
                   <td className="px-[12px] py-[11px] text-xs text-[#44546F]">{row.label}</td>
                   <td className="px-[12px] py-[11px] text-right">
-                    <b className="text-xs text-saat-ink">
+                    <b className="text-saat-ink text-xs">
                       {data.sectionStats[row.key as keyof typeof data.sectionStats]}
                     </b>
                   </td>
@@ -214,18 +228,22 @@ export function DashboardContent({ slug }: { slug: string }) {
 
       <PanelCard title="Recent Activity" subtitle="Latest administrator actions.">
         {data.auditDisabled ? (
-          <div className="px-[17px] py-8 text-center text-xs text-saat-muted">
+          <div className="text-saat-muted px-[17px] py-8 text-center text-xs">
             Activity tracking is not enabled yet.
           </div>
         ) : data.auditError ? (
-          <div className="px-[17px] py-8 text-center text-xs text-saat-muted">
+          <div className="text-saat-muted px-[17px] py-8 text-center text-xs">
             Failed to load activity data.{' '}
-            <button type="button" className="font-semibold underline" onClick={() => void refetch()}>
+            <button
+              type="button"
+              className="font-semibold underline"
+              onClick={() => void refetch()}
+            >
               Retry
             </button>
           </div>
         ) : data.recentActivity.length === 0 ? (
-          <div className="px-[17px] py-8 text-center text-xs text-saat-muted">
+          <div className="text-saat-muted px-[17px] py-8 text-center text-xs">
             No recent activity for this workspace yet.
           </div>
         ) : (
@@ -235,7 +253,7 @@ export function DashboardContent({ slug }: { slug: string }) {
                 {['Action', 'Type', 'Admin', 'Time'].map((heading) => (
                   <th
                     key={heading}
-                    className="border-b border-saat-border bg-[#FBFCFE] px-[12px] py-[10px] text-left text-[10px] font-semibold tracking-[0.05em] text-[#818C9C] uppercase"
+                    className="border-saat-border border-b bg-[#FBFCFE] px-[12px] py-[10px] text-left text-[10px] font-semibold tracking-[0.05em] text-[#818C9C] uppercase"
                   >
                     {heading}
                   </th>

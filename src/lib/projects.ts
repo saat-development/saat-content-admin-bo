@@ -19,9 +19,7 @@ export const PROJECTS: Record<
   },
 };
 
-export function resolveProjectSlug(
-  value: string | string[] | undefined,
-): ProjectSlug | null {
+export function resolveProjectSlug(value: string | string[] | undefined): ProjectSlug | null {
   let slug: string;
 
   if (Array.isArray(value)) {

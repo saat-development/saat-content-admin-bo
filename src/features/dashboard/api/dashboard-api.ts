@@ -1,10 +1,6 @@
 import { api } from '@/lib/api/axios-client';
 
-import type {
-  AuditLogsApiResponse,
-  CmsSectionsApiResponse,
-  MediaListApiResponse,
-} from '../types';
+import type { AuditLogsApiResponse, CmsSectionsApiResponse, MediaListApiResponse } from '../types';
 
 async function getSectionCount(project: string, status?: string): Promise<number> {
   const response = await api.get<CmsSectionsApiResponse>('/admin/cms-sections', {

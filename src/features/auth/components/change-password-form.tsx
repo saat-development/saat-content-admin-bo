@@ -159,7 +159,7 @@ type PasswordFieldProps = {
   id: string;
   label: string;
   placeholder: string;
-  autoComplete: 'current-password' | 'new-password'
+  autoComplete: 'current-password' | 'new-password';
   visible: boolean;
   onToggle: () => void;
   disabled: boolean;

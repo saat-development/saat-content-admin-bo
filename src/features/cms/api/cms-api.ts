@@ -1,0 +1,50 @@
+import { api } from '@/lib/api/axios-client';
+import type { ProjectCode } from '@/lib/projects';
+
+import type { CmsSectionStats, CmsSectionsApiResponse } from '../types';
+
+export async function fetchCmsSections(
+  project: ProjectCode,
+  params: {
+    page?: number;
+    limit?: number;
+    status?: string;
+  },
+): Promise<CmsSectionsApiResponse> {
+  const response = await api.get<CmsSectionsApiResponse>('/admin/cms-sections', {
+    params: {
+      project,
+      page: params.page ?? 1,
+      limit: params.limit ?? 8,
+      ...(params.status ? { status: params.status } : {}),
+    },
+  });
+
+  return response.data;
+}
+
+export async function fetchCmsSectionStats(project: ProjectCode): Promise<CmsSectionStats> {
+  const [total, published, draft, hidden, archived] = await Promise.all([
+    api.get<CmsSectionsApiResponse>('/admin/cms-sections', { params: { project, limit: 1 } }),
+    api.get<CmsSectionsApiResponse>('/admin/cms-sections', {
+      params: { project, status: 'PUBLISHED', limit: 1 },
+    }),
+    api.get<CmsSectionsApiResponse>('/admin/cms-sections', {
+      params: { project, status: 'DRAFT', limit: 1 },
+    }),
+    api.get<CmsSectionsApiResponse>('/admin/cms-sections', {
+      params: { project, status: 'HIDDEN', limit: 1 },
+    }),
+    api.get<CmsSectionsApiResponse>('/admin/cms-sections', {
+      params: { project, status: 'ARCHIVED', limit: 1 },
+    }),
+  ]);
+
+  return {
+    total: total.data.meta.total,
+    published: published.data.meta.total,
+    draft: draft.data.meta.total,
+    hidden: hidden.data.meta.total,
+    archived: archived.data.meta.total,
+  };
+}

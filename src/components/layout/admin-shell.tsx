@@ -44,11 +44,7 @@ function getProjectSlug(pathname: string): ProjectSlug | null {
   return resolveProjectSlug(pathname.split('/')[2]);
 }
 
-function isNavActive(
-  href: string,
-  match: 'exact' | 'prefix',
-  pathname: string,
-): boolean {
+function isNavActive(href: string, match: 'exact' | 'prefix', pathname: string): boolean {
   if (match === 'prefix') {
     return pathname.startsWith(href);
   }
@@ -90,34 +86,74 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     {
       label: 'MAIN',
       items: [
-        { href: `/admin/${slug}/dashboard`, label: 'Dashboard', icon: LayoutDashboard, match: 'exact' as const },
+        {
+          href: `/admin/${slug}/dashboard`,
+          label: 'Dashboard',
+          icon: LayoutDashboard,
+          match: 'exact' as const,
+        },
       ],
     },
     {
       label: 'CONTENT',
       items: [
-        { href: `/admin/${slug}/cms`, label: 'CMS Sections', icon: LayoutGrid, match: 'prefix' as const },
-        { href: `/admin/${slug}/media`, label: 'Media Library', icon: Images, match: 'prefix' as const },
+        {
+          href: `/admin/${slug}/cms`,
+          label: 'CMS Sections',
+          icon: LayoutGrid,
+          match: 'prefix' as const,
+        },
+        {
+          href: `/admin/${slug}/media`,
+          label: 'Media Library',
+          icon: Images,
+          match: 'prefix' as const,
+        },
       ],
     },
     {
       label: 'MONITORING',
       items: [
-        { href: `/admin/${slug}/analytics`, label: 'Analytics', icon: BarChart3, match: 'prefix' as const },
-        { href: `/admin/${slug}/integration-status`, label: 'Integration Status', icon: Wifi, match: 'prefix' as const },
+        {
+          href: `/admin/${slug}/analytics`,
+          label: 'Analytics',
+          icon: BarChart3,
+          match: 'prefix' as const,
+        },
+        {
+          href: `/admin/${slug}/integration-status`,
+          label: 'Integration Status',
+          icon: Wifi,
+          match: 'prefix' as const,
+        },
       ],
     },
     {
       label: 'CONFIGURATION',
       items: [
-        { href: `/admin/${slug}/settings/site`, label: 'Site Settings', icon: Settings, match: 'prefix' as const },
-        { href: `/admin/${slug}/settings/saatmenu`, label: 'SaatMenu Settings', icon: Link2, match: 'prefix' as const },
+        {
+          href: `/admin/${slug}/settings/site`,
+          label: 'Site Settings',
+          icon: Settings,
+          match: 'prefix' as const,
+        },
+        {
+          href: `/admin/${slug}/settings/saatmenu`,
+          label: 'SaatMenu Settings',
+          icon: Link2,
+          match: 'prefix' as const,
+        },
       ],
     },
     {
       label: 'SYSTEM',
       items: [
-        { href: '/admin/activity-logs', label: 'Activity Logs', icon: History, match: 'exact' as const },
+        {
+          href: '/admin/activity-logs',
+          label: 'Activity Logs',
+          icon: History,
+          match: 'exact' as const,
+        },
       ],
     },
   ];
@@ -136,8 +172,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-saat-bg">
-
+    <div className="bg-saat-bg flex h-screen overflow-hidden">
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-30 bg-black/40 lg:hidden"
@@ -149,31 +184,36 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
       <aside
         className={cn(
-          'flex w-[250px] shrink-0 flex-col border-r border-saat-border bg-white',
+          'border-saat-border flex w-[250px] shrink-0 flex-col border-r bg-white',
           'fixed inset-y-0 left-0 z-40 transition-transform duration-200 lg:static lg:translate-x-0',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full',
         )}
       >
-
         <div className="flex items-center gap-2.5 px-3 pt-4 pb-3.5">
-          <Image src="/image/auth/saat-logo.png" alt="SAAT" width={34} height={34} className="rounded-full" />
+          <Image
+            src="/image/auth/saat-logo.png"
+            alt="SAAT"
+            width={34}
+            height={34}
+            className="rounded-full"
+          />
           <div>
-            <div className="text-[17px] font-semibold text-saat-ink">SAAT Admin</div>
-            <div className="text-xs text-saat-muted">Content Management</div>
+            <div className="text-saat-ink text-[17px] font-semibold">SAAT Admin</div>
+            <div className="text-saat-muted text-xs">Content Management</div>
           </div>
         </div>
 
         <Link
           href={switchHref}
           onClick={() => setSidebarOpen(false)}
-          className="mx-1 mb-4 flex items-center gap-2.5 rounded-lg border border-saat-border bg-[#FBFCFE] px-2.5 py-2.5 transition-colors hover:bg-slate-50"
+          className="border-saat-border mx-1 mb-4 flex items-center gap-2.5 rounded-lg border bg-[#FBFCFE] px-2.5 py-2.5 transition-colors hover:bg-slate-50"
         >
           <span className="size-2.5 rounded-full" style={{ background: project.accent }} />
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-saat-ink">{project.label}</span>
-            <span className="block text-xs text-saat-muted">{project.shortLabel} Workspace</span>
+            <span className="text-saat-ink block text-sm font-semibold">{project.label}</span>
+            <span className="text-saat-muted block text-xs">{project.shortLabel} Workspace</span>
           </span>
-          <ChevronDown className="size-4 shrink-0 text-saat-muted" />
+          <ChevronDown className="text-saat-muted size-4 shrink-0" />
         </Link>
 
         <nav className="min-h-0 flex-1 overflow-y-auto pb-2">
@@ -195,7 +235,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                     className={cn(
                       'mx-1 flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors',
                       active
-                        ? 'bg-[#EAF2FF] font-bold text-saat-blue'
+                        ? 'text-saat-blue bg-[#EAF2FF] font-bold'
                         : 'text-[#4F5D73] hover:bg-slate-100',
                     )}
                   >
@@ -208,23 +248,28 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
 
-        <Link href="/admin/profile" onClick={() => setSidebarOpen(false)} className="flex items-center gap-2.5 border-t border-saat-border px-3 pt-3.5 pb-1">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#E9EEF5] text-xs font-bold text-saat-ink">
+        <Link
+          href="/admin/profile"
+          onClick={() => setSidebarOpen(false)}
+          className="border-saat-border flex items-center gap-2.5 border-t px-3 pt-3.5 pb-1"
+        >
+          <span className="text-saat-ink grid size-8 shrink-0 place-items-center rounded-full bg-[#E9EEF5] text-xs font-bold">
             {initials}
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-xs font-semibold text-saat-ink">{displayName}</span>
-            <span className="block truncate text-[10px] text-saat-muted">{email}</span>
+            <span className="text-saat-ink block truncate text-xs font-semibold">
+              {displayName}
+            </span>
+            <span className="text-saat-muted block truncate text-[10px]">{email}</span>
           </span>
         </Link>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-
-        <header className="flex h-[66px] shrink-0 items-center gap-4 border-b border-saat-border bg-white px-[22px]">
+        <header className="border-saat-border flex h-[66px] shrink-0 items-center gap-4 border-b bg-white px-[22px]">
           <button
             type="button"
-            className="text-saat-muted transition-colors hover:text-saat-ink lg:hidden"
+            className="text-saat-muted hover:text-saat-ink transition-colors lg:hidden"
             aria-label="Toggle sidebar"
             onClick={() => setSidebarOpen((prev) => !prev)}
           >
@@ -233,12 +278,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
           <button
             type="button"
-            className="hidden h-9 w-[390px] items-center rounded-lg border border-saat-border bg-[#F9FAFB] px-3 text-xs text-[#7C8798] md:flex"
+            className="border-saat-border hidden h-9 w-[390px] items-center rounded-lg border bg-[#F9FAFB] px-3 text-xs text-[#7C8798] md:flex"
             onClick={() => setSearchOpen(true)}
           >
             <Search className="mr-2 size-4" />
             Search SAAT Admin...
-            <span className="ml-auto rounded border border-saat-border bg-white px-1.5 py-0.5 text-[10px] text-saat-muted">
+            <span className="border-saat-border text-saat-muted ml-auto rounded border bg-white px-1.5 py-0.5 text-[10px]">
               Ctrl K
             </span>
           </button>
@@ -246,25 +291,21 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <div className="flex-1" />
 
           <Link href="/admin/profile" className="flex items-center gap-2 text-xs">
-            <span className="grid size-8 place-items-center rounded-full bg-[#E9EEF5] text-xs font-bold text-saat-ink">
+            <span className="text-saat-ink grid size-8 place-items-center rounded-full bg-[#E9EEF5] text-xs font-bold">
               {initials}
             </span>
             <span className="hidden sm:block">
-              <span className="block font-semibold text-saat-ink">{displayName}</span>
-              <span className="block text-[10px] text-saat-muted">Administrator</span>
+              <span className="text-saat-ink block font-semibold">{displayName}</span>
+              <span className="text-saat-muted block text-[10px]">Administrator</span>
             </span>
-            <ChevronDown className="size-4 text-saat-muted" />
+            <ChevronDown className="text-saat-muted size-4" />
           </Link>
         </header>
 
-        <main className="min-h-0 flex-1 overflow-y-auto p-[27px_28px_36px]">
-          {children}
-        </main>
+        <main className="min-h-0 flex-1 overflow-y-auto p-[27px_28px_36px]">{children}</main>
       </div>
 
-      {searchOpen && (
-        <SearchDialog slug={slug} onClose={() => setSearchOpen(false)} />
-      )}
+      {searchOpen && <SearchDialog slug={slug} onClose={() => setSearchOpen(false)} />}
     </div>
   );
 }
@@ -330,9 +371,7 @@ function SearchDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
       const links = listRef.current?.querySelectorAll('a');
       if (!links || links.length === 0) return;
 
-      const currentIndex = Array.from(links).findIndex(
-        (el) => el === document.activeElement,
-      );
+      const currentIndex = Array.from(links).findIndex((el) => el === document.activeElement);
 
       let nextIndex: number;
       if (e.key === 'ArrowDown') {
@@ -349,32 +388,27 @@ function SearchDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
     <dialog
       ref={dialogRef}
       onClose={onClose}
-      className="fixed top-[15vh] m-0 w-full max-w-lg rounded-xl border border-saat-border bg-transparent p-0 shadow-2xl backdrop:bg-black/40"
+      className="border-saat-border fixed top-[15vh] m-0 w-full max-w-lg rounded-xl border bg-transparent p-0 shadow-2xl backdrop:bg-black/40"
     >
-      <div
-        className="rounded-xl bg-white"
-        onKeyDown={handleKeyDown}
-      >
-        <div className="flex items-center gap-3 border-b border-saat-border px-4 py-3">
-          <Search className="size-4 shrink-0 text-saat-muted" />
+      <div className="rounded-xl bg-white" onKeyDown={handleKeyDown}>
+        <div className="border-saat-border flex items-center gap-3 border-b px-4 py-3">
+          <Search className="text-saat-muted size-4 shrink-0" />
           <input
             ref={inputRef}
             type="text"
             placeholder="Search pages..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="flex-1 bg-transparent text-sm text-saat-ink outline-none placeholder:text-saat-muted"
+            className="text-saat-ink placeholder:text-saat-muted flex-1 bg-transparent text-sm outline-none"
           />
-          <kbd className="rounded border border-saat-border bg-[#F9FAFB] px-1.5 py-0.5 text-[10px] text-saat-muted">
+          <kbd className="border-saat-border text-saat-muted rounded border bg-[#F9FAFB] px-1.5 py-0.5 text-[10px]">
             Esc
           </kbd>
         </div>
 
         <ul ref={listRef} className="max-h-64 overflow-y-auto p-2">
           {filtered.length === 0 ? (
-            <li className="px-3 py-6 text-center text-xs text-saat-muted">
-              No pages found.
-            </li>
+            <li className="text-saat-muted px-3 py-6 text-center text-xs">No pages found.</li>
           ) : (
             filtered.map((page, i) => (
               <li key={page.path}>
@@ -382,7 +416,7 @@ function SearchDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
                   href={`/admin/${slug}/${page.path}`}
                   onClick={onClose}
                   tabIndex={i === 0 ? 0 : -1}
-                  className="flex items-center rounded-lg px-3 py-2 text-sm text-saat-ink transition-colors hover:bg-slate-100 focus:bg-slate-100 focus:outline-none"
+                  className="text-saat-ink flex items-center rounded-lg px-3 py-2 text-sm transition-colors hover:bg-slate-100 focus:bg-slate-100 focus:outline-none"
                 >
                   {page.label}
                 </Link>
