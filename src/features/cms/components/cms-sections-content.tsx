@@ -1,6 +1,7 @@
 'use client';
 
 import { AlertTriangle, ListFilter, Plus, RefreshCw } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { PROJECTS, type ProjectSlug } from '@/lib/projects';
@@ -141,15 +142,13 @@ export function CmsSectionsContent({ project: slug }: { project: ProjectSlug }) 
             <ListFilter className="size-4" />
             Reorder Sections
           </button>
-          <button
-            type="button"
-            disabled
-            title="Coming soon"
-            className="bg-saat-blue inline-flex h-10 cursor-not-allowed items-center gap-2 rounded-lg px-3.5 text-xs font-bold text-white opacity-50"
+          <Link
+            href={`/admin/${slug}/cms/create`}
+            className="bg-saat-blue hover:bg-saat-dark inline-flex h-10 items-center gap-2 rounded-lg px-3.5 text-xs font-bold text-white transition-colors"
           >
             <Plus className="size-4" />
             Create Section
-          </button>
+          </Link>
         </div>
       </div>
 

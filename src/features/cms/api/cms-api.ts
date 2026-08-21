@@ -1,7 +1,14 @@
 import { api } from '@/lib/api/axios-client';
 import type { ProjectCode } from '@/lib/projects';
 
-import type { CmsSectionStats, CmsSectionsApiResponse } from '../types';
+import type {
+  CmsSection,
+  CmsSectionCreatePayload,
+  CmsSectionStats,
+  CmsSectionsApiResponse,
+  CmsSectionTranslationInput,
+  LanguageCode,
+} from '../types';
 
 export async function fetchCmsSections(
   project: ProjectCode,
@@ -47,4 +54,21 @@ export async function fetchCmsSectionStats(project: ProjectCode): Promise<CmsSec
     hidden: hidden.data.meta.total,
     archived: archived.data.meta.total,
   };
+}
+
+export async function createCmsSection(payload: CmsSectionCreatePayload): Promise<CmsSection> {
+  const response = await api.post<CmsSection>('/admin/cms-sections', payload);
+  return response.data;
+}
+
+export async function upsertCmsSectionTranslation(
+  sectionId: string,
+  language: LanguageCode,
+  payload: CmsSectionTranslationInput,
+): Promise<CmsSectionTranslationInput> {
+  const response = await api.put<CmsSectionTranslationInput>(
+    `/admin/cms-sections/${sectionId}/translations/${language}`,
+    payload,
+  );
+  return response.data;
 }

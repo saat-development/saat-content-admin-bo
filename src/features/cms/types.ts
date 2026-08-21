@@ -1,3 +1,5 @@
+import type { ProjectCode } from '@/lib/projects';
+
 export type CmsSectionStatus = 'DRAFT' | 'PUBLISHED' | 'HIDDEN' | 'ARCHIVED';
 
 export type CmsSection = {
@@ -31,4 +33,23 @@ export type CmsSectionStats = {
   draft: number;
   hidden: number;
   archived: number;
+};
+
+export type LanguageCode = 'EN' | 'KM';
+
+export type CmsSectionCreatePayload = {
+  project: ProjectCode;
+  pageKey: string;
+  sectionKey: string;
+  sectionType: string;
+  displayOrder?: number;
+};
+
+export type CmsSectionTranslationInput = {
+  title?: string | null;
+  subtitle?: string | null;
+  description?: string | null;
+  contentJson?: Record<string, unknown> | null;
+  buttonText?: string | null;
+  buttonUrl?: string | null;
 };
