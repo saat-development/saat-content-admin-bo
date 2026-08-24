@@ -78,7 +78,6 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
   const project = PROJECTS[slug];
   const [serverError, setServerError] = useState<string | null>(null);
   const [visible, setVisible] = useState(false);
-  const [createdSectionId, setCreatedSectionId] = useState<string | null>(null);
 
   const {
     control,
@@ -101,7 +100,6 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
 
   async function onSubmit(values: CreateCmsSectionFormValues) {
     setServerError(null);
-    const sectionId: string | null = null;
 
     try {
       for (const lang of ['EN', 'KM'] as LanguageCode[]) {

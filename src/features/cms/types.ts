@@ -53,3 +53,29 @@ export type CmsSectionTranslationInput = {
   buttonText?: string | null;
   buttonUrl?: string | null;
 };
+
+export type CmsSectionTranslation = {
+  id: string;
+  sectionId: string;
+  language: LanguageCode;
+  title: string | null;
+  subtitle: string | null;
+  description: string | null;
+  contentJson: Record<string, unknown> | null;
+  buttonText: string | null;
+  buttonUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CmsSectionDetail = CmsSection & {
+  translations?: CmsSectionTranslation[];
+};
+
+export type CmsSectionUpdatePayload = {
+  pageKey?: string;
+  sectionKey?: string;
+  sectionType?: string;
+  displayOrder?: number;
+  status?: CmsSectionStatus;
+};

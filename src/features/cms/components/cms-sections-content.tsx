@@ -310,11 +310,10 @@ export function CmsSectionsContent({ project: slug }: { project: ProjectSlug }) 
                       </td>
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled
-                            title="Coming soon"
-                            className="border-saat-border grid size-[30px] cursor-not-allowed place-items-center rounded-lg border bg-white text-[#5F6D82] opacity-50"
+                          <Link
+                            href={`/admin/${slug}/cms/${section.id}`}
+                            aria-label={`Edit ${section.sectionKey}`}
+                            className="border-saat-border grid size-[30px] place-items-center rounded-lg border bg-white text-[#5F6D82] transition-colors hover:bg-gray-50 hover:text-[#344054]"
                           >
                             <svg
                               className="size-3.5"
@@ -326,7 +325,7 @@ export function CmsSectionsContent({ project: slug }: { project: ProjectSlug }) 
                               <path d="M12 20h9" />
                               <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z" />
                             </svg>
-                          </button>
+                          </Link>
                           <button
                             type="button"
                             disabled

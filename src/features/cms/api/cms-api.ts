@@ -4,9 +4,11 @@ import type { ProjectCode } from '@/lib/projects';
 import type {
   CmsSection,
   CmsSectionCreatePayload,
+  CmsSectionDetail,
   CmsSectionStats,
   CmsSectionsApiResponse,
   CmsSectionTranslationInput,
+  CmsSectionUpdatePayload,
   LanguageCode,
 } from '../types';
 
@@ -71,4 +73,21 @@ export async function upsertCmsSectionTranslation(
     payload,
   );
   return response.data;
+}
+
+export async function fetchCmsSectionById(sectionId: string): Promise<CmsSectionDetail> {
+  const response = await api.get<CmsSectionDetail>(`/admin/cms-sections/${sectionId}`);
+  return response.data;
+}
+
+export async function updateCmsSection(
+  sectionId: string,
+  payload: CmsSectionUpdatePayload,
+): Promise<CmsSection> {
+  const response = await api.patch<CmsSection>(`/admin/cms-sections/${sectionId}`, payload);
+  return response.data;
+}
+
+export async function deleteCmsSection(sectionId: string): Promise<void> {
+  await api.delete(`/admin/cms-sections/${sectionId}`);
 }

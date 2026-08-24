@@ -1,0 +1,898 @@
+﻿'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
+import { Check, Eye } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { toast } from 'sonner';
+import { z } from 'zod';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { PROJECTS, type ProjectSlug } from '@/lib/projects';
+
+import { fetchCmsSectionById, updateCmsSection, upsertCmsSectionTranslation } from '../api/cms-api';
+import type {
+  CmsSectionDetail,
+  CmsSectionStatus,
+  CmsSectionTranslationInput,
+  LanguageCode,
+} from '../types';
+
+const PAGE_OPTIONS: Record<string, string> = {
+  Home: 'Home',
+  About: 'About',
+  FAQ: 'FAQ',
+  Contact: 'Contact',
+};
+
+const SECTION_TYPE_OPTIONS = ['Hero', 'About', 'Cards', 'FAQ', 'Contact', 'CTA'];
+
+type TranslationFormValues = {
+  title: string;
+  subtitle: string;
+  description: string;
+  buttonText: string;
+  buttonUrl: string;
+  contentJson: string;
+};
+
+type EditFormValues = {
+  page: string;
+  sectionType: string;
+  sectionKey: string;
+  displayOrder: number;
+  translations: Record<LanguageCode, TranslationFormValues>;
+};
+
+const editTranslationSchema = z.object({
+  title: z.string().max(255, 'Title must be 255 characters or fewer'),
+  subtitle: z.string().max(500, 'Subtitle must be 500 characters or fewer'),
+  description: z.string(),
+  buttonText: z.string().max(100, 'Button text must be 100 characters or fewer'),
+  buttonUrl: z.string().max(500, 'Button URL must be 500 characters or fewer'),
+  contentJson: z.string(),
+});
+
+const editFormSchema = z.object({
+  page: z.string().trim().min(1, 'Page is required'),
+  sectionType: z.string().trim().min(1, 'Section type is required'),
+  sectionKey: z
+    .string()
+    .trim()
+    .min(1, 'Section key is required')
+    .max(100, 'Section key must be 100 characters or fewer'),
+  displayOrder: z.number().int().min(0, 'Display order must be 0 or greater'),
+  translations: z.object({
+    EN: editTranslationSchema,
+    KM: editTranslationSchema,
+  }),
+});
+
+function toTranslationInput(t: TranslationFormValues): CmsSectionTranslationInput {
+  return {
+    title: t.title.trim() || null,
+    subtitle: t.subtitle.trim() || null,
+    description: t.description.trim() || null,
+    buttonText: t.buttonText.trim() || null,
+    buttonUrl: t.buttonUrl.trim() || null,
+    contentJson: t.contentJson.trim()
+      ? (JSON.parse(t.contentJson) as Record<string, unknown>)
+      : null,
+  };
+}
+
+function toTranslationFormValues(
+  translations: CmsSectionDetail['translations'] | undefined | null,
+  lang: LanguageCode,
+): TranslationFormValues {
+  if (!translations || !Array.isArray(translations)) {
+    return {
+      title: '',
+      subtitle: '',
+      description: '',
+      buttonText: '',
+      buttonUrl: '',
+      contentJson: '',
+    };
+  }
+  const t = translations.find((tr) => tr.language === lang);
+  if (!t) {
+    return {
+      title: '',
+      subtitle: '',
+      description: '',
+      buttonText: '',
+      buttonUrl: '',
+      contentJson: '',
+    };
+  }
+  return {
+    title: t.title ?? '',
+    subtitle: t.subtitle ?? '',
+    description: t.description ?? '',
+    buttonText: t.buttonText ?? '',
+    buttonUrl: t.buttonUrl ?? '',
+    contentJson: t.contentJson ? JSON.stringify(t.contentJson, null, 2) : '',
+  };
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return <p className="mt-1 text-[10px] font-medium text-red-600">{message}</p>;
+}
+
+function HelpText({ children }: { children: React.ReactNode }) {
+  return <span className="mt-1 block text-[10px] leading-snug text-[#8A96A8]">{children}</span>;
+}
+
+function StatusPill({ status }: { status: CmsSectionStatus }) {
+  const styles: Record<CmsSectionStatus, string> = {
+    DRAFT: 'bg-[#F0F2F5] text-[#667085]',
+    PUBLISHED: 'bg-[#EAF8F1] text-[#16865C]',
+    HIDDEN: 'bg-[#FEF3E7] text-[#B7791F]',
+    ARCHIVED: 'bg-[#FEEFEE] text-[#C9372C]',
+  };
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-1 text-[10px] font-bold ${styles[status]}`}
+    >
+      {status}
+    </span>
+  );
+}
+
+async function upsertTranslationWithRetry(
+  sectionId: string,
+  lang: LanguageCode,
+  input: CmsSectionTranslationInput,
+): Promise<void> {
+  const maxRetries = 2;
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      await upsertCmsSectionTranslation(sectionId, lang, input);
+      return;
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastError;
+}
+
+export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sectionId: string }) {
+  const queryClient = useQueryClient();
+  const project = PROJECTS[slug];
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [section, setSection] = useState<CmsSectionDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [visible, setVisible] = useState(false);
+
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting, isDirty },
+  } = useForm<EditFormValues>({
+    resolver: zodResolver(editFormSchema),
+    defaultValues: {
+      page: 'Home',
+      sectionType: '',
+      sectionKey: '',
+      displayOrder: 0,
+      translations: {
+        EN: {
+          title: '',
+          subtitle: '',
+          description: '',
+          buttonText: '',
+          buttonUrl: '',
+          contentJson: '',
+        },
+        KM: {
+          title: '',
+          subtitle: '',
+          description: '',
+          buttonText: '',
+          buttonUrl: '',
+          contentJson: '',
+        },
+      },
+    },
+  });
+
+  function invalidateCmsQueries() {
+    void queryClient.invalidateQueries({ queryKey: ['cms-sections', project.code] });
+    void queryClient.invalidateQueries({ queryKey: ['cms-section-stats', project.code] });
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        setLoading(true);
+        setLoadError(null);
+        const data = await fetchCmsSectionById(sectionId);
+        if (cancelled) return;
+
+        if (data.project !== project.code) {
+          setLoadError('This section does not belong to this project.');
+          return;
+        }
+
+        setSection(data);
+        setVisible(data.status === 'PUBLISHED');
+        reset({
+          page: data.pageKey,
+          sectionType: data.sectionType,
+          sectionKey: data.sectionKey,
+          displayOrder: data.displayOrder,
+          translations: {
+            EN: toTranslationFormValues(data.translations, 'EN'),
+            KM: toTranslationFormValues(data.translations, 'KM'),
+          },
+        });
+      } catch (err: unknown) {
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : 'Failed to load section data.';
+        setLoadError(message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [sectionId, reset, project.code]);
+
+  async function onSubmit(values: EditFormValues): Promise<boolean> {
+    setServerError(null);
+
+    try {
+      for (const lang of ['EN', 'KM'] as LanguageCode[]) {
+        if (values.translations[lang].contentJson.trim() !== '') {
+          JSON.parse(values.translations[lang].contentJson);
+        }
+      }
+    } catch {
+      setServerError('Additional Content must be valid JSON.');
+      throw new Error('Invalid JSON');
+    }
+
+    try {
+      const updatedSection = await updateCmsSection(sectionId, {
+        pageKey: values.page,
+        sectionKey: values.sectionKey,
+        sectionType: values.sectionType,
+        displayOrder: values.displayOrder,
+      });
+
+      setSection((prev) =>
+        prev
+          ? {
+              ...prev,
+              pageKey: updatedSection.pageKey,
+              sectionKey: updatedSection.sectionKey,
+              sectionType: updatedSection.sectionType,
+              displayOrder: updatedSection.displayOrder,
+            }
+          : prev,
+      );
+
+      const results = await Promise.allSettled(
+        (['EN', 'KM'] as LanguageCode[]).map((lang) => {
+          const input = toTranslationInput(values.translations[lang]);
+          return upsertTranslationWithRetry(sectionId, lang, input);
+        }),
+      );
+
+      const failures = results.filter((r) => r.status === 'rejected');
+      if (failures.length > 0) {
+        toast.warning(
+          'Section metadata saved but some translations failed after retries. Please try again.',
+        );
+        invalidateCmsQueries();
+        return false;
+      }
+
+      toast.success('Section updated successfully');
+      invalidateCmsQueries();
+      reset(values);
+      return true;
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Unable to save changes. Please try again.';
+      setServerError(message);
+      throw error;
+    }
+  }
+
+  async function handleStatusChange(newStatus: CmsSectionStatus) {
+    if (!section) return;
+
+    if (isDirty) {
+      const saved = await new Promise<boolean>((resolve) => {
+        toast.warning('Save your changes before changing status.', {
+          action: {
+            label: 'Save first',
+            onClick: () => {
+              void handleSubmit(
+                (values) => onSubmit(values).then((ok) => resolve(ok)),
+                () => resolve(false),
+              )();
+            },
+          },
+          duration: 8000,
+        });
+      });
+      if (!saved) return;
+    }
+
+    try {
+      await updateCmsSection(sectionId, { status: newStatus });
+      setSection({ ...section, status: newStatus });
+      setVisible(newStatus === 'PUBLISHED');
+      invalidateCmsQueries();
+      toast.success(`Section ${newStatus.toLowerCase()}`);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to update status.';
+      toast.error(message);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="text-sm text-[#667085]">Loading section...</div>
+      </div>
+    );
+  }
+
+  if (loadError || !section) {
+    return (
+      <div className="py-20 text-center">
+        <p className="text-sm text-red-600">{loadError ?? 'Section not found.'}</p>
+        <Button
+          type="button"
+          variant="outline"
+          nativeButton={false}
+          render={<Link href={`/admin/${slug}/cms`} />}
+          className="mt-4 h-10 border-[#CBD3DE] bg-white px-3.5 text-xs font-bold"
+        >
+          Back to CMS
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="mb-1 flex items-center gap-1.5 text-[11px] text-[#7C8798]">
+        <Link href={`/admin/${slug}/cms`} className="transition-colors hover:text-[#44546F]">
+          CMS Sections
+        </Link>
+        <span>&#8250;</span>
+        <span className="text-[#44546F]">{section.sectionKey}</span>
+        <span>&#8250;</span>
+        <span className="font-semibold text-[#44546F]">Edit</span>
+      </div>
+
+      <div className="mt-2 mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-saat-ink text-[27px] font-bold tracking-tight">Edit CMS Section</h1>
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-extrabold"
+              style={{
+                borderColor: `${project.accent}30`,
+                background: `${project.accent}14`,
+                color: project.accent,
+              }}
+            >
+              <span className="size-1.5 rounded-full" style={{ background: project.accent }} />
+              {project.label}
+            </span>
+          </div>
+          <p className="text-saat-muted mt-1.5 text-xs">
+            Update the {section.sectionType} - {section.pageKey} section and manage its publishing
+            state.
+          </p>
+        </div>
+
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            nativeButton={false}
+            render={<Link href={`/admin/${slug}/cms`} />}
+            className="text-saat-ink h-10 border-[#CBD3DE] bg-white px-3.5 text-xs font-bold"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            disabled
+            title="Preview is available after changes are saved"
+            className="h-10 cursor-not-allowed border-[#E1E5EB] bg-[#F2F4F7] px-3.5 text-xs font-bold text-[#98A2B3]"
+          >
+            <Eye className="size-4" />
+            Preview
+          </Button>
+          <Button
+            type="button"
+            onClick={() =>
+              void handleSubmit(
+                (values) => void onSubmit(values),
+                () => {},
+              )()
+            }
+            disabled={isSubmitting}
+            className="bg-saat-blue hover:bg-saat-dark h-10 px-3.5 text-xs font-bold text-white"
+          >
+            <Check className="size-4" />
+            {isSubmitting ? 'Saving...' : 'Save Changes'}
+          </Button>
+        </div>
+      </div>
+
+      {serverError && (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
+        >
+          {serverError}
+        </div>
+      )}
+
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_310px]"
+        noValidate
+      >
+        <section className="min-w-0">
+          <article className="border-saat-border rounded-xl border bg-white shadow-[0_1px_2px_rgba(16,24,40,.04)]">
+            <div className="border-b border-[#EDF0F4] px-5 py-4">
+              <h2 className="text-saat-ink text-sm font-semibold">Section Information</h2>
+              <p className="text-saat-muted mt-1 text-[11px] leading-snug">
+                Update the page, type, internal key and display order.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
+              <div>
+                <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                  Page <span className="text-[#C9372C]">*</span>
+                </Label>
+                <Controller
+                  control={control}
+                  name="page"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange} items={PAGE_OPTIONS}>
+                      <SelectTrigger className="text-saat-ink h-10 w-full rounded-lg border-[#CAD2DE] bg-white text-[11px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent align="start" alignItemWithTrigger={false}>
+                        {Object.entries(PAGE_OPTIONS).map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                <FieldError message={errors.page?.message} />
+              </div>
+
+              <div>
+                <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                  Section Type <span className="text-[#C9372C]">*</span>
+                </Label>
+                <Controller
+                  control={control}
+                  name="sectionType"
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger className="text-saat-ink h-10 w-full rounded-lg border-[#CAD2DE] bg-white text-[11px]">
+                        <SelectValue placeholder="Select type" />
+                      </SelectTrigger>
+                      <SelectContent align="start" alignItemWithTrigger={false}>
+                        {SECTION_TYPE_OPTIONS.map((option) => (
+                          <SelectItem key={option} value={option}>
+                            {option}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                <FieldError message={errors.sectionType?.message} />
+              </div>
+
+              <div>
+                <Label
+                  className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                  htmlFor="section-key"
+                >
+                  Section Key <span className="text-[#C9372C]">*</span>
+                </Label>
+                <Input
+                  id="section-key"
+                  {...register('sectionKey')}
+                  aria-invalid={Boolean(errors.sectionKey)}
+                  className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                />
+                <FieldError message={errors.sectionKey?.message} />
+                <HelpText>Stable internal identifier for this section.</HelpText>
+              </div>
+
+              <div>
+                <Label
+                  className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                  htmlFor="display-order"
+                >
+                  Display Order <span className="text-[#C9372C]">*</span>
+                </Label>
+                <Input
+                  type="number"
+                  min={0}
+                  id="display-order"
+                  {...register('displayOrder', { valueAsNumber: true })}
+                  aria-invalid={Boolean(errors.displayOrder)}
+                  className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                />
+                <FieldError message={errors.displayOrder?.message} />
+                <HelpText>Controls the position on the public page.</HelpText>
+              </div>
+            </div>
+          </article>
+
+          <article className="border-saat-border mt-5 rounded-xl border bg-white shadow-[0_1px_2px_rgba(16,24,40,.04)]">
+            <div className="border-b border-[#EDF0F4] px-5 py-4">
+              <h2 className="text-saat-ink text-sm font-semibold">Content</h2>
+              <p className="text-saat-muted mt-1 text-[11px] leading-snug">
+                Edit public-facing content in English and Khmer.
+              </p>
+            </div>
+
+            <div className="p-5">
+              <Tabs defaultValue="EN">
+                <TabsList
+                  variant="line"
+                  className="border-saat-border mb-4 w-1 justify-start gap-1 border-b"
+                >
+                  <TabsTrigger value="EN">
+                    English{' '}
+                    <span className="text-saat-muted ml-1 rounded bg-[#EDF2F7] px-1.5 py-0.5 text-[9px]">
+                      EN
+                    </span>
+                  </TabsTrigger>
+                  <TabsTrigger value="KM">
+                    Khmer{' '}
+                    <span className="text-saat-muted ml-1 rounded bg-[#EDF2F7] px-1.5 py-0.5 text-[9px]">
+                      KM
+                    </span>
+                  </TabsTrigger>
+                </TabsList>
+
+                {(['EN', 'KM'] as LanguageCode[]).map((lang) => (
+                  <TabsContent key={lang} value={lang}>
+                    <div className="grid grid-cols-1 gap-4">
+                      <div className="sm:col-span-2">
+                        <Label
+                          htmlFor={`title-${lang}`}
+                          className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                        >
+                          Title
+                        </Label>
+                        <Input
+                          id={`title-${lang}`}
+                          {...register(`translations.${lang}.title`)}
+                          placeholder="Enter section title"
+                          className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                        />
+                        <FieldError message={errors.translations?.[lang]?.title?.message} />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <Label
+                          htmlFor={`subtitle-${lang}`}
+                          className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                        >
+                          Subtitle
+                        </Label>
+                        <Input
+                          id={`subtitle-${lang}`}
+                          {...register(`translations.${lang}.subtitle`)}
+                          placeholder="Enter optional subtitle"
+                          className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                        />
+                        <FieldError message={errors.translations?.[lang]?.subtitle?.message} />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <Label
+                          htmlFor={`description-${lang}`}
+                          className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                        >
+                          Description
+                        </Label>
+                        <Textarea
+                          id={`description-${lang}`}
+                          {...register(`translations.${lang}.description`)}
+                          placeholder="Enter section description"
+                          className="text-saat-ink min-h-24 rounded-lg border-[#CAD2DE] bg-white text-[11px] leading-relaxed"
+                        />
+                        <FieldError message={errors.translations?.[lang]?.description?.message} />
+                      </div>
+                    </div>
+
+                    <div className="my-4 h-px bg-[#EDF0F4]" />
+
+                    <h3 className="text-saat-ink mb-3 text-xs font-bold">Call to Action</h3>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <Label
+                          htmlFor={`button-text-${lang}`}
+                          className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                        >
+                          Button Text
+                        </Label>
+                        <Input
+                          id={`button-text-${lang}`}
+                          {...register(`translations.${lang}.buttonText`)}
+                          placeholder="Example: Learn more"
+                          className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                        />
+                        <FieldError message={errors.translations?.[lang]?.buttonText?.message} />
+                      </div>
+
+                      <div>
+                        <Label
+                          htmlFor={`button-url-${lang}`}
+                          className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                        >
+                          Button URL
+                        </Label>
+                        <Input
+                          id={`button-url-${lang}`}
+                          {...register(`translations.${lang}.buttonUrl`)}
+                          placeholder="/page-or-section"
+                          className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                        />
+                        <FieldError message={errors.translations?.[lang]?.buttonUrl?.message} />
+                      </div>
+                    </div>
+
+                    <div className="my-4 h-px bg-[#EDF0F4]" />
+
+                    <h3 className="text-saat-ink mb-3 text-xs font-bold">Structured Content</h3>
+
+                    <div>
+                      <Label
+                        htmlFor={`content-json-${lang}`}
+                        className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                      >
+                        Additional Content
+                      </Label>
+                      <Textarea
+                        id={`content-json-${lang}`}
+                        {...register(`translations.${lang}.contentJson`)}
+                        placeholder="Optional structured content for cards, FAQ items, testimonials or other section data."
+                        className="text-saat-ink min-h-24 rounded-lg border-[#CAD2DE] bg-white text-[11px] leading-relaxed"
+                      />
+                      <FieldError message={errors.translations?.[lang]?.contentJson?.message} />
+                      <HelpText>Only use when required by the selected section type.</HelpText>
+                    </div>
+                  </TabsContent>
+                ))}
+              </Tabs>
+            </div>
+          </article>
+
+          <div className="mt-5 flex items-center justify-between rounded-xl border border-[#EDF0F4] bg-white px-4 py-3">
+            <div className="flex items-center gap-2 text-[10px] text-[#667085]">
+              <span className="size-1.5 rounded-full bg-[#23A36D]" />
+              Last saved by Admin
+            </div>
+            <div className="flex gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                nativeButton={false}
+                render={<Link href={`/admin/${slug}/cms`} />}
+                className="text-saat-ink h-10 border-[#CBD3DE] bg-white px-3.5 text-xs font-bold"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled
+                title="Preview is available after changes are saved"
+                className="h-10 cursor-not-allowed border-[#E1E5EB] bg-[#F2F4F7] px-3.5 text-xs font-bold text-[#98A2B3]"
+              >
+                <Eye className="size-4" />
+                Preview
+              </Button>
+              <Button
+                type="submit"
+                disabled={isSubmitting}
+                className="bg-saat-blue hover:bg-saat-dark h-10 px-3.5 text-xs font-bold text-white"
+              >
+                {isSubmitting ? 'Saving...' : 'Save Changes'}
+              </Button>
+            </div>
+          </div>
+        </section>
+
+        <aside className="space-y-5">
+          <article className="border-saat-border rounded-xl border bg-white shadow-[0_1px_2px_rgba(16,24,40,.04)]">
+            <div className="border-b border-[#EDF0F4] px-5 py-4">
+              <h2 className="text-saat-ink text-sm font-semibold">Publishing</h2>
+              <p className="text-saat-muted mt-1 text-[11px] leading-snug">
+                Manage the section&apos;s current public state.
+              </p>
+            </div>
+
+            <div className="px-5">
+              <div className="flex items-center justify-between gap-3 border-b border-[#EDF0F4] py-3">
+                <div>
+                  <div className="text-saat-ink text-[11px] font-semibold">Status</div>
+                  <div className="text-saat-muted mt-0.5 text-[10px]">Current publishing state</div>
+                </div>
+                <StatusPill status={section.status} />
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-b border-[#EDF0F4] py-3">
+                <div>
+                  <div className="text-saat-ink text-[11px] font-semibold">Visible</div>
+                  <div className="text-saat-muted mt-0.5 text-[10px]">
+                    Show this section on the public website.
+                  </div>
+                </div>
+                <Switch checked={visible} onCheckedChange={setVisible} disabled />
+              </div>
+
+              <div className="flex items-center justify-between gap-3 py-3">
+                <div>
+                  <div className="text-saat-ink text-[11px] font-semibold">Project</div>
+                  <div className="text-saat-muted mt-0.5 text-[10px]">
+                    Content belongs to this workspace.
+                  </div>
+                </div>
+                <span className="rounded-full bg-[#EAF2FF] px-2 py-1 text-[10px] font-bold text-[#0052CC]">
+                  {project.label.toUpperCase()}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2 px-5 pt-3 pb-5">
+              <Button
+                type="button"
+                onClick={() => void handleStatusChange('PUBLISHED')}
+                disabled={section.status === 'PUBLISHED'}
+                className="bg-saat-blue hover:bg-saat-dark h-10 w-full px-3.5 text-xs font-bold text-white"
+              >
+                Publish Changes
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void handleStatusChange('HIDDEN')}
+                disabled={section.status === 'HIDDEN'}
+                variant="outline"
+                className="text-saat-ink h-10 w-full border-[#CBD3DE] bg-white px-3.5 text-xs font-bold"
+              >
+                Hide Section
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void handleStatusChange('ARCHIVED')}
+                disabled={section.status === 'ARCHIVED'}
+                variant="outline"
+                className="text-saat-ink h-10 w-full border-[#F0C8C3] bg-[#FFF6F4] px-3.5 text-xs font-bold text-[#C9372C]"
+              >
+                Archive Section
+              </Button>
+            </div>
+          </article>
+
+          <article className="border-saat-border rounded-xl border bg-white shadow-[0_1px_2px_rgba(16,24,40,.04)]">
+            <div className="border-b border-[#EDF0F4] px-5 py-4">
+              <h2 className="text-saat-ink text-sm font-semibold">Primary Media</h2>
+              <p className="text-saat-muted mt-1 text-[11px] leading-snug">
+                Main image used by this section.
+              </p>
+            </div>
+
+            <div className="p-5">
+              <div className="overflow-hidden rounded-lg border border-[#EDF0F4] bg-[#FAFBFC]">
+                <div className="flex h-32 items-center justify-center bg-gradient-to-br from-[#D9F4F7] to-[#EDF9F8] text-[#587185]">
+                  <svg
+                    className="size-11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                  >
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <circle cx="8.5" cy="9" r="1.5" />
+                    <path d="M21 15l-5-5L5 20" />
+                  </svg>
+                </div>
+                <div className="px-3 py-2.5">
+                  <div className="text-[10px] font-semibold">No media selected</div>
+                  <div className="mt-0.5 text-[9px] text-[#667085]">
+                    Select from the Media Library.
+                  </div>
+                  <div className="mt-2.5 flex gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled
+                      title="Coming soon"
+                      className="h-8 border-[#CBD3DE] bg-white px-2.5 text-[10px] font-bold text-[#344054]"
+                    >
+                      Replace
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled
+                      title="Coming soon"
+                      className="h-8 border-[#CBD3DE] bg-white px-2.5 text-[10px] font-bold text-[#344054]"
+                    >
+                      View Media
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article className="border-saat-border rounded-xl border bg-white shadow-[0_1px_2px_rgba(16,24,40,.04)]">
+            <div className="border-b border-[#EDF0F4] px-5 py-4">
+              <h2 className="text-saat-ink text-sm font-semibold">Edit Flow</h2>
+            </div>
+
+            <div className="p-5">
+              <div className="rounded-lg border border-[#DCE7F7] bg-[#F4F8FE] px-3.5 py-3 text-[10px] leading-relaxed text-[#526176]">
+                <div className="text-saat-ink mb-1 text-[11px] font-semibold">Prototype flow</div>
+                Preview &rarr; CMS Preview page
+                <br />
+                Save Changes &rarr; stay on Edit with success state
+                <br />
+                Replace/View Media &rarr; Media Library or Media Detail
+                <br />
+                Hide Section &rarr; CMS Sections with Hidden status
+                <br />
+                Archive Section &rarr; CMS Sections with Archived status
+                <br />
+                Cancel &rarr; CMS Sections
+              </div>
+            </div>
+          </article>
+        </aside>
+      </form>
+    </div>
+  );
+}
