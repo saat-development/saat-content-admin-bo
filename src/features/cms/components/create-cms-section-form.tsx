@@ -38,7 +38,7 @@ const PAGE_OPTIONS: Record<string, string> = {
   Contact: 'Contact',
 };
 
-const SECTION_TYPE_OPTIONS = ['Hero', 'About', 'Cards', 'FAQ', 'Contact', 'CTA'];
+const SECTION_TYPE_OPTIONS = ['Hero', 'Introduction', 'About', 'Cards', 'FAQ', 'Contact', 'CTA'];
 
 const EMPTY_TRANSLATION: CmsTranslationFormValues = {
   title: '',
@@ -133,7 +133,7 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
       );
 
       toast.success('Section saved as draft');
-      router.push(`/admin/${slug}/cms`);
+      router.push(`/admin/${slug}/cms/${sectionIdFromApi}/preview`);
     } catch (error: unknown) {
       // If translation upsert failed but section was created, try retrying only translations
       if (sectionIdFromApi) {
@@ -146,7 +146,7 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
             }),
           );
           toast.success('Section saved as draft (translations retried)');
-          router.push(`/admin/${slug}/cms`);
+          router.push(`/admin/${slug}/cms/${sectionIdFromApi}/preview`);
           return;
         } catch {
           // Translation retry also failed - fall through to error below

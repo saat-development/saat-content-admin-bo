@@ -326,11 +326,10 @@ export function CmsSectionsContent({ project: slug }: { project: ProjectSlug }) 
                               <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z" />
                             </svg>
                           </Link>
-                          <button
-                            type="button"
-                            disabled
-                            title="Coming soon"
-                            className="border-saat-border grid size-[30px] cursor-not-allowed place-items-center rounded-lg border bg-white text-[#5F6D82] opacity-50"
+                          <Link
+                            href={`/admin/${slug}/cms/${section.id}/preview`}
+                            aria-label={`Preview ${section.sectionKey}`}
+                            className="border-saat-border grid size-[30px] place-items-center rounded-lg border bg-white text-[#5F6D82] transition-colors hover:bg-gray-50 hover:text-[#344054]"
                           >
                             <svg
                               className="size-3.5"
@@ -342,7 +341,7 @@ export function CmsSectionsContent({ project: slug }: { project: ProjectSlug }) 
                               <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
                               <circle cx="12" cy="12" r="2.5" />
                             </svg>
-                          </button>
+                          </Link>
                         </div>
                       </td>
                     </tr>

@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Eye } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -39,7 +40,7 @@ const PAGE_OPTIONS: Record<string, string> = {
   Contact: 'Contact',
 };
 
-const SECTION_TYPE_OPTIONS = ['Hero', 'About', 'Cards', 'FAQ', 'Contact', 'CTA'];
+const SECTION_TYPE_OPTIONS = ['Hero', 'Introduction', 'About', 'Cards', 'FAQ', 'Contact', 'CTA'];
 
 type TranslationFormValues = {
   title: string;
@@ -177,6 +178,7 @@ async function upsertTranslationWithRetry(
 }
 
 export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sectionId: string }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const project = PROJECTS[slug];
   const [serverError, setServerError] = useState<string | null>(null);
@@ -359,6 +361,40 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
     }
   }
 
+  async function handlePreview() {
+    if (isDirty) {
+      await new Promise<void>((resolve) => {
+        toast('Save unsaved changes before previewing?', {
+          action: {
+            label: 'Save & Preview',
+            onClick: async () => {
+              let success = false;
+              await handleSubmit(
+                (values) =>
+                  onSubmit(values).then((ok) => {
+                    success = ok;
+                  }),
+                () => {},
+              )();
+              if (success) router.push(`/admin/${slug}/cms/${sectionId}/preview`);
+              resolve();
+            },
+          },
+          cancel: {
+            label: 'Discard',
+            onClick: () => {
+              router.push(`/admin/${slug}/cms/${sectionId}/preview`);
+              resolve();
+            },
+          },
+          duration: 10000,
+        });
+      });
+      return;
+    }
+    router.push(`/admin/${slug}/cms/${sectionId}/preview`);
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -430,9 +466,9 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
           </Button>
           <Button
             type="button"
-            disabled
-            title="Preview is available after changes are saved"
-            className="h-10 cursor-not-allowed border-[#E1E5EB] bg-[#F2F4F7] px-3.5 text-xs font-bold text-[#98A2B3]"
+            variant="outline"
+            onClick={() => void handlePreview()}
+            className="text-saat-ink h-10 border-[#CBD3DE] bg-white px-3.5 text-xs font-bold"
           >
             <Eye className="size-4" />
             Preview
@@ -727,9 +763,9 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
               </Button>
               <Button
                 type="button"
-                disabled
-                title="Preview is available after changes are saved"
-                className="h-10 cursor-not-allowed border-[#E1E5EB] bg-[#F2F4F7] px-3.5 text-xs font-bold text-[#98A2B3]"
+                variant="outline"
+                onClick={() => void handlePreview()}
+                className="text-saat-ink h-10 border-[#CBD3DE] bg-white px-3.5 text-xs font-bold"
               >
                 <Eye className="size-4" />
                 Preview
