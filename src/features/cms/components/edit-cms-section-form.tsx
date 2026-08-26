@@ -25,7 +25,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 
-import { fetchCmsSectionById, updateCmsSection, upsertCmsSectionTranslation } from '../api/cms-api';
+import {
+  fetchCmsSectionById,
+  updateCmsSection,
+  updateCmsSectionStatus,
+  upsertCmsSectionTranslation,
+} from '../api/cms-api';
 import type {
   CmsSectionDetail,
   CmsSectionStatus,
@@ -92,7 +97,7 @@ function toTranslationInput(t: TranslationFormValues): CmsSectionTranslationInpu
     buttonUrl: t.buttonUrl.trim() || null,
     contentJson: t.contentJson.trim()
       ? (JSON.parse(t.contentJson) as Record<string, unknown>)
-      : null,
+      : undefined,
   };
 }
 
@@ -350,7 +355,7 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
     }
 
     try {
-      await updateCmsSection(sectionId, { status: newStatus });
+      await updateCmsSectionStatus(sectionId, newStatus);
       setSection({ ...section, status: newStatus });
       setVisible(newStatus === 'PUBLISHED');
       invalidateCmsQueries();

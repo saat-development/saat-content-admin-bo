@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 import { cn } from '@/lib/utils';
 
-import { fetchCmsSectionById, updateCmsSection } from '../api/cms-api';
+import { fetchCmsSectionById, updateCmsSectionStatus } from '../api/cms-api';
 import type { CmsSectionDetail, LanguageCode } from '../types';
 import { toast } from 'sonner';
 
@@ -67,7 +67,7 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
     if (!section) return;
     setPublishing(true);
     try {
-      await updateCmsSection(sectionId, { status: 'PUBLISHED' });
+      await updateCmsSectionStatus(sectionId, 'PUBLISHED');
       setSection({ ...section, status: 'PUBLISHED' });
       void queryClient.invalidateQueries({ queryKey: ['cms-sections', project.code] });
       void queryClient.invalidateQueries({ queryKey: ['cms-section-stats', project.code] });

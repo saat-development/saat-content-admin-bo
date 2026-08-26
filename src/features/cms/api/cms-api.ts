@@ -6,6 +6,7 @@ import type {
   CmsSectionCreatePayload,
   CmsSectionDetail,
   CmsSectionStats,
+  CmsSectionStatus,
   CmsSectionsApiResponse,
   CmsSectionTranslationInput,
   CmsSectionUpdatePayload,
@@ -85,6 +86,16 @@ export async function updateCmsSection(
   payload: CmsSectionUpdatePayload,
 ): Promise<CmsSection> {
   const response = await api.patch<CmsSection>(`/admin/cms-sections/${sectionId}`, payload);
+  return response.data;
+}
+
+export async function updateCmsSectionStatus(
+  sectionId: string,
+  status: CmsSectionStatus,
+): Promise<CmsSection> {
+  const response = await api.patch<CmsSection>(`/admin/cms-sections/${sectionId}/status`, {
+    status,
+  });
   return response.data;
 }
 
