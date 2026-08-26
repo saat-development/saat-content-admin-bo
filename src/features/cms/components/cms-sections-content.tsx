@@ -133,15 +133,13 @@ export function CmsSectionsContent({ project: slug }: { project: ProjectSlug }) 
           </p>
         </div>
         <div className="flex gap-2">
-          <button
-            type="button"
-            disabled
-            title="Coming soon"
-            className="text-saat-ink inline-flex h-10 cursor-not-allowed items-center gap-2 rounded-lg border border-[#CBD3DE] bg-white px-3.5 text-xs font-bold opacity-50"
+          <Link
+            href={`/admin/${slug}/cms/reorder`}
+            className="text-saat-ink inline-flex h-10 items-center gap-2 rounded-lg border border-[#CBD3DE] bg-white px-3.5 text-xs font-bold transition-colors hover:bg-gray-50"
           >
             <ListFilter className="size-4" />
             Reorder Sections
-          </button>
+          </Link>
           <Link
             href={`/admin/${slug}/cms/create`}
             className="bg-saat-blue hover:bg-saat-dark inline-flex h-10 items-center gap-2 rounded-lg px-3.5 text-xs font-bold text-white transition-colors"

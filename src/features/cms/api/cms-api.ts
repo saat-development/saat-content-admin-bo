@@ -11,6 +11,7 @@ import type {
   CmsSectionTranslationInput,
   CmsSectionUpdatePayload,
   LanguageCode,
+  CmsSectioinReorderRayload,
 } from '../types';
 
 export async function fetchCmsSections(
@@ -101,4 +102,11 @@ export async function updateCmsSectionStatus(
 
 export async function deleteCmsSection(sectionId: string): Promise<void> {
   await api.delete(`/admin/cms-sections/${sectionId}`);
+}
+
+export async function reorderCmsSections(
+  payload: CmsSectioinReorderRayload,
+): Promise<CmsSection[]> {
+  const response = await api.patch<CmsSection[]>('/admin/cms-sections/reorder', payload);
+  return response.data;
 }

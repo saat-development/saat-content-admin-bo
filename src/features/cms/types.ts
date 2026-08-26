@@ -79,3 +79,14 @@ export type CmsSectionUpdatePayload = {
   displayOrder?: number;
   status?: CmsSectionStatus;
 };
+
+export type CmsSectionReorderItem = {
+  id: string;
+  displayOrder: number;
+};
+
+export type CmsSectioinReorderRayload = {
+  project: ProjectCode;
+  pageKey: string;
+  items: CmsSectionReorderItem[];
+};
