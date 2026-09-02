@@ -65,3 +65,15 @@ export async function updateMedia(id: string, input: MediaUpdateInput): Promise<
 export async function deleteMedia(id: string): Promise<void> {
   await api.delete(`/admin/media/${id}`);
 }
+
+export async function replaceMediaFile(id: string, input: MediaUploadInput): Promise<MediaAsset> {
+  const form = new FormData();
+
+  form.append('file', input.file);
+
+  const response = await api.patch<MediaAsset>(`/admin/media/${id}/file`, form, {
+    headers: { 'Content-Type': undefined },
+  });
+
+  return response.data;
+}

@@ -5,23 +5,26 @@ import { File, FileText, Film, Image as ImageIcon, MoreVertical } from 'lucide-r
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import Link from 'next/link';
 
 import type { MediaAsset } from '../types';
+import { mediaFileUrl, appendVersion } from '../lib/media-url';
 
 function mediaImageSrc(media: MediaAsset): string {
   const rawUrl = media.publicUrl?.trim();
 
   if (rawUrl) {
     if (/^https?:\/\//i.test(rawUrl)) {
-      return rawUrl;
+      return appendVersion(rawUrl, media.updatedAt);
     }
 
     const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
 
-    return `${baseUrl}${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`;
+    const fileUrl = `${baseUrl}${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`;
+    return appendVersion(fileUrl, media.updatedAt);
   }
 
-  return `${(process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '')}/public/media/${media.id}/file`;
+  return mediaFileUrl(media.id, media.updatedAt);
 }
 
 const THUMB_GRADIENTS = [
@@ -58,11 +61,13 @@ function scopeLabel(project: MediaAsset['project']): string {
 export function MediaCard({
   media,
   index,
+  href,
   onDelete,
   disabled = false,
 }: {
   media: MediaAsset;
   index: number;
+  href: string;
   onDelete: (media: MediaAsset) => void;
   disabled?: boolean;
 }) {
@@ -74,7 +79,11 @@ export function MediaCard({
 
   return (
     <article className="border-saat-border overflow-hidden rounded-[11px] border bg-white shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
-      <div className="relative block h-[145px] w-full overflow-hidden bg-[#EEF4F7]">
+      <Link
+        href={href}
+        aria-label={`Open ${media.originalFilename}`}
+        className="relative block h-[145px] w-full overflow-hidden bg-[#EEF4F7] transition-shadow hover:shadow-[0_2px_8px_rgba(16,24,40,0.08)]"
+      >
         {isImage ? (
           <>
             {!hasImageError && (
@@ -118,12 +127,15 @@ export function MediaCard({
         <span className="absolute top-2.5 right-2.5 rounded-full bg-[#E5F8FB] px-1.5 py-1 text-[8px] font-extrabold text-[#007F95]">
           {scopeLabel(media.project)}
         </span>
-      </div>
+      </Link>
 
       <div className="px-3 py-2.5">
-        <div className="truncate text-[10px] font-semibold text-[#344054]">
+        <Link
+          href={href}
+          className="block truncate text-[10px] font-semibold text-[#344054] hover:underline"
+        >
           {media.originalFilename}
-        </div>
+        </Link>
 
         <div className="text-saat-muted mt-1.5 flex items-center justify-between gap-2 text-[8px]">
           <span>

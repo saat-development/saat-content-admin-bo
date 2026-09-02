@@ -18,6 +18,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 import { cn } from '@/lib/utils';
+import Link from 'next/link';
 
 import { useMediaList } from '../hooks/use-media-list';
 import { useMediaSummary } from '../hooks/use-media-summary';
@@ -335,6 +336,7 @@ export function MediaLibraryContent({ slug }: { slug: ProjectSlug }) {
               key={item.id}
               media={item}
               index={index}
+              href={`/admin/${slug}/media/${item.id}`}
               disabled={isQueryTransitioning}
               onDelete={(media) => {
                 if (!isQueryTransitioning) {
@@ -363,9 +365,12 @@ export function MediaLibraryContent({ slug }: { slug: ProjectSlug }) {
               {visibleItems.map((item) => (
                 <tr key={item.id} className="border-saat-border border-b last:border-0">
                   <td className="px-3 py-2.5">
-                    <span className="text-saat-ink block truncate text-xs font-medium">
+                    <Link
+                      href={`/admin/${slug}/media/${item.id}`}
+                      className="text-saat-ink block truncate text-xs font-medium hover:underline"
+                    >
                       {item.originalFilename}
-                    </span>
+                    </Link>
                   </td>
                   <td className="text-saat-muted px-3 py-2.5 text-xs">{item.mediaType}</td>
                   <td className="text-saat-muted px-3 py-2.5 text-xs">{item.project}</td>
