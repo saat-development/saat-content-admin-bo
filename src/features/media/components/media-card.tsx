@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { File, FileText, Film, Image as ImageIcon, MoreVertical } from 'lucide-react';
+import Image from 'next/image';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -87,11 +88,13 @@ export function MediaCard({
         {isImage ? (
           <>
             {!hasImageError && (
-              <img
+              <Image
                 src={mediaImageSrc(media)}
                 alt={media.altText ?? media.originalFilename}
+                fill
                 loading="lazy"
                 decoding="async"
+                unoptimized
                 className="h-full w-full object-cover"
                 onError={() => setHasImageError(true)}
               />

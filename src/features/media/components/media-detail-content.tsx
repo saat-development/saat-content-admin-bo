@@ -4,6 +4,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import Image from 'next/image';
 import {
   ArrowLeft,
   Download,
@@ -527,13 +528,16 @@ export function MediaDetailContent({ slug, mediaId }: MediaDetailContentProps) {
                 {isImage ? (
                   <>
                     {!hasImageError && (
-                      <img
+                      <Image
                         src={mediaImageSrc(media)}
                         alt={media.altText ?? media.originalFilename}
+                        width={media.width ?? 1200}
+                        height={media.height ?? 800}
                         className="max-h-[400px] max-w-full object-contain"
                         onError={() => setHasImageError(true)}
                         loading="lazy"
                         decoding="async"
+                        unoptimized
                       />
                     )}
                     {hasImageError && (
@@ -971,12 +975,13 @@ export function MediaDetailContent({ slug, mediaId }: MediaDetailContentProps) {
               <div className="border-saat-border flex min-w-0 items-center gap-3 rounded-xl border bg-[#FBFCFE] p-3">
                 <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100">
                   {replacePreviewUrl ? (
-                    <img
+                    <Image
                       src={replacePreviewUrl}
                       alt={replaceFile.name}
                       width={56}
                       height={56}
                       className="size-14 object-cover"
+                      unoptimized
                     />
                   ) : (
                     <ImagePlus className="text-saat-muted size-6" />
