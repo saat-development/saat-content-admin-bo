@@ -24,3 +24,7 @@ export type ChangePasswordRequest = {
 export type ChangePasswordResponse = {
   message: string;
 };
+
+export type LogoutResponse = {
+  message: string;
+};

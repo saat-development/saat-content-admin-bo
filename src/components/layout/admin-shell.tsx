@@ -18,6 +18,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useSyncExternalStore, useRef, useState } from 'react';
 
+import { useAvatarUrl } from '@/features/profile/hooks/use-avatar-url';
+import { useProfile } from '@/features/profile/hooks/use-profile';
 import {
   getAccessToken,
   getAccessTokenClaims,
@@ -58,14 +60,47 @@ function readEmail(): string {
   return claims?.email ?? 'admin@saat.com';
 }
 
+function initialsFor(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function AvatarBadge({
+  avatarUrl,
+  name,
+  className,
+}: {
+  avatarUrl: string | null;
+  name: string;
+  className: string;
+}) {
+  if (avatarUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- private, auth-guarded image loaded as a blob object URL, not a static/remote asset next/image can optimize.
+      <img src={avatarUrl} alt={name} className={cn(className, 'object-cover')} />
+    );
+  }
+
+  return (
+    <span className={cn('text-saat-ink grid place-items-center bg-[#E9EEF5] font-bold', className)}>
+      {initialsFor(name)}
+    </span>
+  );
+}
+
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const email = useSyncExternalStore(subscribeToAuthStorage, readEmail, () => 'admin@saat.com');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { data: profile } = useProfile();
+  const avatarUrl = useAvatarUrl(profile?.hasAvatar ?? false);
 
   const emailLocalPart = email.split('@')[0] ?? '';
-  const displayName = emailLocalPart.charAt(0).toUpperCase() + emailLocalPart.slice(1) || 'Admin';
-  const initials = emailLocalPart.slice(0, 2).toUpperCase() || 'AR';
+  const fallbackDisplayName =
+    emailLocalPart.charAt(0).toUpperCase() + emailLocalPart.slice(1) || 'Admin';
+  const displayName = profile?.fullName ?? fallbackDisplayName;
 
   const urlSlug = getProjectSlug(pathname);
   const isGlobalRoute = urlSlug === null;
@@ -253,9 +288,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           onClick={() => setSidebarOpen(false)}
           className="border-saat-border flex items-center gap-2.5 border-t px-3 pt-3.5 pb-1"
         >
-          <span className="text-saat-ink grid size-8 shrink-0 place-items-center rounded-full bg-[#E9EEF5] text-xs font-bold">
-            {initials}
-          </span>
+          <AvatarBadge
+            avatarUrl={avatarUrl}
+            name={displayName}
+            className="size-8 shrink-0 rounded-full text-xs"
+          />
           <span className="min-w-0">
             <span className="text-saat-ink block truncate text-xs font-semibold">
               {displayName}
@@ -291,9 +328,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <div className="flex-1" />
 
           <Link href="/admin/profile" className="flex items-center gap-2 text-xs">
-            <span className="text-saat-ink grid size-8 place-items-center rounded-full bg-[#E9EEF5] text-xs font-bold">
-              {initials}
-            </span>
+            <AvatarBadge
+              avatarUrl={avatarUrl}
+              name={displayName}
+              className="size-8 rounded-full text-xs"
+            />
             <span className="hidden sm:block">
               <span className="text-saat-ink block font-semibold">{displayName}</span>
               <span className="text-saat-muted block text-[10px]">Administrator</span>
