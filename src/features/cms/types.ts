@@ -2,6 +2,12 @@ import type { ProjectCode } from '@/lib/projects';
 
 export type CmsSectionStatus = 'DRAFT' | 'PUBLISHED' | 'HIDDEN' | 'ARCHIVED';
 
+export type CmsSectionMedia = {
+  id: string;
+  publicUrl: string;
+  originalFilename: string;
+} | null;
+
 export type CmsSection = {
   id: string;
   project: string;
@@ -11,6 +17,7 @@ export type CmsSection = {
   status: CmsSectionStatus;
   displayOrder: number;
   primaryMediaId: string | null;
+  primaryMedia?: CmsSectionMedia;
   publishAt: string | null;
   unpublishAt: string | null;
   createdAt: string;
@@ -43,6 +50,7 @@ export type CmsSectionCreatePayload = {
   sectionKey: string;
   sectionType: string;
   displayOrder?: number;
+  primaryMediaId?: string;
 };
 
 export type CmsSectionTranslationInput = {
@@ -78,6 +86,7 @@ export type CmsSectionUpdatePayload = {
   sectionType?: string;
   displayOrder?: number;
   status?: CmsSectionStatus;
+  primaryMediaId?: string | null;
 };
 
 export type CmsSectionReorderItem = {

@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Eye } from 'lucide-react';
+import { Check, Eye, ImagePlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -24,6 +24,8 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { PROJECTS, type ProjectSlug } from '@/lib/projects';
+
+import { MediaPickerDialog } from '@/features/site-settings/components/media-picker-dialog';
 
 import {
   fetchCmsSectionById,
@@ -145,6 +147,22 @@ function HelpText({ children }: { children: React.ReactNode }) {
   return <span className="mt-1 block text-[10px] leading-snug text-[#8A96A8]">{children}</span>;
 }
 
+type SelectedMedia = {
+  id: string;
+  publicUrl: string;
+  originalFilename: string;
+  altText?: string | null;
+} | null;
+
+function mediaThumbSrc(media: SelectedMedia): string | null {
+  const rawUrl = media?.publicUrl?.trim();
+  if (!rawUrl) return null;
+  if (/^https?:\/\//i.test(rawUrl)) return rawUrl;
+
+  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
+  return `${baseUrl}${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`;
+}
+
 function StatusPill({ status }: { status: CmsSectionStatus }) {
   const styles: Record<CmsSectionStatus, string> = {
     DRAFT: 'bg-[#F0F2F5] text-[#667085]',
@@ -191,6 +209,8 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [visible, setVisible] = useState(false);
+  const [primaryMedia, setPrimaryMedia] = useState<SelectedMedia>(null);
+  const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
 
   const {
     control,
@@ -247,6 +267,7 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
 
         setSection(data);
         setVisible(data.status === 'PUBLISHED');
+        setPrimaryMedia(data.primaryMedia ?? null);
         reset({
           page: data.pageKey,
           sectionType: data.sectionType,
@@ -291,6 +312,7 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
         sectionKey: values.sectionKey,
         sectionType: values.sectionType,
         displayOrder: values.displayOrder,
+        primaryMediaId: primaryMedia?.id ?? null,
       });
 
       setSection((prev) =>
@@ -301,9 +323,12 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
               sectionKey: updatedSection.sectionKey,
               sectionType: updatedSection.sectionType,
               displayOrder: updatedSection.displayOrder,
+              primaryMediaId: updatedSection.primaryMediaId,
+              primaryMedia: updatedSection.primaryMedia,
             }
           : prev,
       );
+      setPrimaryMedia(updatedSection.primaryMedia ?? null);
 
       const results = await Promise.allSettled(
         (['EN', 'KM'] as LanguageCode[]).map((lang) => {
@@ -868,45 +893,59 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
             <div className="p-5">
               <div className="overflow-hidden rounded-lg border border-[#EDF0F4] bg-[#FAFBFC]">
                 <div className="flex h-32 items-center justify-center bg-gradient-to-br from-[#D9F4F7] to-[#EDF9F8] text-[#587185]">
-                  <svg
-                    className="size-11"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                  >
-                    <rect x="3" y="4" width="18" height="16" rx="2" />
-                    <circle cx="8.5" cy="9" r="1.5" />
-                    <path d="M21 15l-5-5L5 20" />
-                  </svg>
+                  {primaryMedia && mediaThumbSrc(primaryMedia) ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- dynamic, arbitrary-host media URL not a fit for next/image's remote allowlist.
+                    <img
+                      src={mediaThumbSrc(primaryMedia)!}
+                      alt={primaryMedia.altText ?? primaryMedia.originalFilename}
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <ImagePlus className="size-11" />
+                  )}
                 </div>
                 <div className="px-3 py-2.5">
-                  <div className="text-[10px] font-semibold">No media selected</div>
+                  <div className="truncate text-[10px] font-semibold">
+                    {primaryMedia ? primaryMedia.originalFilename : 'No media selected'}
+                  </div>
                   <div className="mt-0.5 text-[9px] text-[#667085]">
-                    Select from the Media Library.
+                    {primaryMedia ? 'From Media Library' : 'Select from the Media Library.'}
                   </div>
                   <div className="mt-2.5 flex gap-1.5">
                     <Button
                       type="button"
                       variant="outline"
-                      disabled
-                      title="Coming soon"
+                      onClick={() => setIsMediaPickerOpen(true)}
                       className="h-8 border-[#CBD3DE] bg-white px-2.5 text-[10px] font-bold text-[#344054]"
                     >
-                      Replace
+                      {primaryMedia ? 'Replace' : 'Choose Media'}
                     </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled
-                      title="Coming soon"
-                      className="h-8 border-[#CBD3DE] bg-white px-2.5 text-[10px] font-bold text-[#344054]"
-                    >
-                      View Media
-                    </Button>
+                    {primaryMedia ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        nativeButton={false}
+                        render={<Link href={`/admin/${slug}/media/${primaryMedia.id}`} />}
+                        className="h-8 border-[#CBD3DE] bg-white px-2.5 text-[10px] font-bold text-[#344054]"
+                      >
+                        View Media
+                      </Button>
+                    ) : null}
                   </div>
+                  {primaryMedia && (
+                    <button
+                      type="button"
+                      onClick={() => setPrimaryMedia(null)}
+                      className="mt-1.5 text-[9px] font-bold text-[#526176] underline underline-offset-2"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
               </div>
+              <p className="text-saat-muted mt-2 text-[10px] leading-snug">
+                Save this section to apply primary media changes.
+              </p>
             </div>
           </article>
 
@@ -934,6 +973,14 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
           </article>
         </aside>
       </form>
+
+      <MediaPickerDialog
+        open={isMediaPickerOpen}
+        title="Select Primary Media"
+        defaultProject={project.code}
+        onClose={() => setIsMediaPickerOpen(false)}
+        onSelect={(media) => setPrimaryMedia(media)}
+      />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, Eye } from 'lucide-react';
+import { Check, Eye, ImagePlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -22,6 +22,9 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { PROJECTS, type ProjectSlug } from '@/lib/projects';
+
+import type { MediaAsset } from '@/features/media/types';
+import { MediaPickerDialog } from '@/features/site-settings/components/media-picker-dialog';
 
 import { createCmsSection, upsertCmsSectionTranslation } from '../api/cms-api';
 import {
@@ -73,11 +76,22 @@ function HelpText({ children }: { children: React.ReactNode }) {
   return <span className="mt-1 block text-[10px] leading-snug text-[#8A96A8]">{children}</span>;
 }
 
+function mediaThumbSrc(media: MediaAsset): string | null {
+  const rawUrl = media.publicUrl?.trim();
+  if (!rawUrl) return null;
+  if (/^https?:\/\//i.test(rawUrl)) return rawUrl;
+
+  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
+  return `${baseUrl}${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`;
+}
+
 export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
   const router = useRouter();
   const project = PROJECTS[slug];
   const [serverError, setServerError] = useState<string | null>(null);
   const [visible, setVisible] = useState(false);
+  const [primaryMedia, setPrimaryMedia] = useState<MediaAsset | null>(null);
+  const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
 
   const {
     control,
@@ -121,6 +135,7 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
         sectionKey: values.sectionKey,
         sectionType: values.sectionType,
         displayOrder: values.displayOrder,
+        ...(primaryMedia ? { primaryMediaId: primaryMedia.id } : {}),
       });
       sectionIdFromApi = sectionRes.id;
 
@@ -554,34 +569,74 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
             </div>
 
             <div className="p-5">
-              <div className="rounded-lg border-[1.5px] border-dashed border-[#C7D0DC] bg-[#FAFBFC] px-4 py-5 text-center">
-                <div className="mx-auto mb-2 grid size-10 place-items-center rounded-lg bg-[#EEF3F8] text-[#667085]">
-                  <svg
-                    className="size-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                  >
-                    <rect x="3" y="4" width="18" height="16" rx="2" />
-                    <circle cx="8.5" cy="9" r="1.5" />
-                    <path d="M21 15l-5-5L5 20" />
-                  </svg>
+              {primaryMedia ? (
+                <div className="overflow-hidden rounded-lg border border-[#EDF0F4] bg-[#FAFBFC]">
+                  <div className="flex h-32 items-center justify-center bg-gradient-to-br from-[#D9F4F7] to-[#EDF9F8] text-[#587185]">
+                    {mediaThumbSrc(primaryMedia) ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- dynamic, arbitrary-host media URL not a fit for next/image's remote allowlist.
+                      <img
+                        src={mediaThumbSrc(primaryMedia)!}
+                        alt={primaryMedia.altText ?? primaryMedia.originalFilename}
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      <ImagePlus className="size-8" />
+                    )}
+                  </div>
+                  <div className="px-3 py-2.5">
+                    <div className="truncate text-[10px] font-semibold">
+                      {primaryMedia.originalFilename}
+                    </div>
+                    <div className="mt-0.5 text-[9px] text-[#667085]">From Media Library</div>
+                    <div className="mt-2.5 flex gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setIsMediaPickerOpen(true)}
+                        className="h-8 border-[#CBD3DE] bg-white px-2.5 text-[10px] font-bold text-[#344054]"
+                      >
+                        Replace
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setPrimaryMedia(null)}
+                        className="h-8 border-[#CBD3DE] bg-white px-2.5 text-[10px] font-bold text-[#344054]"
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </div>
                 </div>
-                <div className="text-saat-ink text-[11px] font-semibold">No media selected</div>
-                <p className="text-saat-muted mx-auto mt-1 max-w-[190px] text-[10px] leading-snug">
-                  Choose an existing asset from the Media Library.
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled
-                  title="Coming soon"
-                  className="mt-3 h-8 border-[#CBD3DE] bg-white px-3 text-[10px] font-bold text-[#344054]"
-                >
-                  Choose Media
-                </Button>
-              </div>
+              ) : (
+                <div className="rounded-lg border-[1.5px] border-dashed border-[#C7D0DC] bg-[#FAFBFC] px-4 py-5 text-center">
+                  <div className="mx-auto mb-2 grid size-10 place-items-center rounded-lg bg-[#EEF3F8] text-[#667085]">
+                    <svg
+                      className="size-5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                    >
+                      <rect x="3" y="4" width="18" height="16" rx="2" />
+                      <circle cx="8.5" cy="9" r="1.5" />
+                      <path d="M21 15l-5-5L5 20" />
+                    </svg>
+                  </div>
+                  <div className="text-saat-ink text-[11px] font-semibold">No media selected</div>
+                  <p className="text-saat-muted mx-auto mt-1 max-w-[190px] text-[10px] leading-snug">
+                    Choose an existing asset from the Media Library.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsMediaPickerOpen(true)}
+                    className="mt-3 h-8 border-[#CBD3DE] bg-white px-3 text-[10px] font-bold text-[#344054]"
+                  >
+                    Choose Media
+                  </Button>
+                </div>
+              )}
             </div>
           </article>
 
@@ -611,6 +666,14 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
           </article>
         </aside>
       </form>
+
+      <MediaPickerDialog
+        open={isMediaPickerOpen}
+        title="Select Primary Media"
+        defaultProject={project.code}
+        onClose={() => setIsMediaPickerOpen(false)}
+        onSelect={(media) => setPrimaryMedia(media)}
+      />
     </div>
   );
 }
