@@ -6,7 +6,7 @@ import { Check, Eye, ImagePlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 
@@ -39,6 +39,8 @@ import type {
   CmsSectionTranslationInput,
   LanguageCode,
 } from '../types';
+import { ButtonLinkField } from './button-link-field';
+import { StructuredContentEditor } from './structured-content-editor';
 
 const PAGE_OPTIONS: Record<string, string> = {
   Home: 'Home',
@@ -49,7 +51,7 @@ const PAGE_OPTIONS: Record<string, string> = {
 
 const SECTION_TYPE_OPTIONS = ['Hero', 'Introduction', 'About', 'Cards', 'FAQ', 'Contact', 'CTA'];
 
-type TranslationFormValues = {
+export type TranslationFormValues = {
   title: string;
   subtitle: string;
   description: string;
@@ -90,16 +92,19 @@ const editFormSchema = z.object({
   }),
 });
 
-function toTranslationInput(t: TranslationFormValues): CmsSectionTranslationInput {
+export function toTranslationInput(t: TranslationFormValues): CmsSectionTranslationInput {
   return {
     title: t.title.trim() || null,
     subtitle: t.subtitle.trim() || null,
     description: t.description.trim() || null,
     buttonText: t.buttonText.trim() || null,
     buttonUrl: t.buttonUrl.trim() || null,
-    contentJson: t.contentJson.trim()
-      ? (JSON.parse(t.contentJson) as Record<string, unknown>)
-      : undefined,
+    // Send {} (not undefined) when cleared: content_json is a NOT NULL
+    // jsonb column defaulting to '{}', and the backend only overwrites
+    // an existing translation's contentJson when the field is present in
+    // the payload at all — omitting it here (as undefined) left the old
+    // JSON in place even after the admin removed every guided item.
+    contentJson: t.contentJson.trim() ? (JSON.parse(t.contentJson) as Record<string, unknown>) : {},
   };
 }
 
@@ -291,6 +296,8 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
       cancelled = true;
     };
   }, [sectionId, reset, project.code]);
+
+  const sectionType = useWatch({ control, name: 'sectionType' });
 
   async function onSubmit(values: EditFormValues): Promise<boolean> {
     setServerError(null);
@@ -507,7 +514,7 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
             type="button"
             onClick={() =>
               void handleSubmit(
-                (values) => void onSubmit(values),
+                (values) => onSubmit(values).catch(() => {}),
                 () => {},
               )()
             }
@@ -530,7 +537,7 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
       )}
 
       <form
-        onSubmit={handleSubmit(onSubmit)}
+        onSubmit={handleSubmit((values) => onSubmit(values).catch(() => {}))}
         className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_310px]"
         noValidate
       >
@@ -740,13 +747,19 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
                         >
                           Button URL
                         </Label>
-                        <Input
-                          id={`button-url-${lang}`}
-                          {...register(`translations.${lang}.buttonUrl`)}
-                          placeholder="/page-or-section"
-                          className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                        <Controller
+                          control={control}
+                          name={`translations.${lang}.buttonUrl`}
+                          render={({ field }) => (
+                            <ButtonLinkField
+                              id={`button-url-${lang}`}
+                              slug={slug}
+                              value={field.value}
+                              onChange={field.onChange}
+                              error={errors.translations?.[lang]?.buttonUrl?.message}
+                            />
+                          )}
                         />
-                        <FieldError message={errors.translations?.[lang]?.buttonUrl?.message} />
                       </div>
                     </div>
 
@@ -755,20 +768,21 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
                     <h3 className="text-saat-ink mb-3 text-xs font-bold">Structured Content</h3>
 
                     <div>
-                      <Label
-                        htmlFor={`content-json-${lang}`}
-                        className="mb-1.5 text-[11px] font-bold text-[#44546F]"
-                      >
+                      <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
                         Additional Content
                       </Label>
-                      <Textarea
-                        id={`content-json-${lang}`}
-                        {...register(`translations.${lang}.contentJson`)}
-                        placeholder="Optional structured content for cards, FAQ items, testimonials or other section data."
-                        className="text-saat-ink min-h-24 rounded-lg border-[#CAD2DE] bg-white text-[11px] leading-relaxed"
+                      <Controller
+                        control={control}
+                        name={`translations.${lang}.contentJson`}
+                        render={({ field }) => (
+                          <StructuredContentEditor
+                            sectionType={sectionType}
+                            value={field.value}
+                            onChange={field.onChange}
+                            error={errors.translations?.[lang]?.contentJson?.message}
+                          />
+                        )}
                       />
-                      <FieldError message={errors.translations?.[lang]?.contentJson?.message} />
-                      <HelpText>Only use when required by the selected section type.</HelpText>
                     </div>
                   </TabsContent>
                 ))}

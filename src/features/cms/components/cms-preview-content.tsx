@@ -10,6 +10,7 @@ import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 import { cn } from '@/lib/utils';
 
 import { fetchCmsSectionById, updateCmsSectionStatus } from '../api/cms-api';
+import { PUBLIC_LINK_OPTIONS } from '../lib/public-link-options';
 import type { CmsSectionDetail, LanguageCode } from '../types';
 import { toast } from 'sonner';
 
@@ -20,6 +21,44 @@ const DEVICE_WIDTHS: Record<Device, string> = {
   tablet: '768px',
   mobile: '375px',
 };
+
+function mediaThumbSrc(media: CmsSectionDetail['primaryMedia']): string | null {
+  const rawUrl = media?.publicUrl?.trim();
+  if (!rawUrl) return null;
+  if (/^https?:\/\//i.test(rawUrl)) return rawUrl;
+
+  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
+  return `${baseUrl}${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`;
+}
+
+function PrimaryMediaPreview({ media }: { media: CmsSectionDetail['primaryMedia'] }) {
+  const src = mediaThumbSrc(media);
+
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- dynamic, arbitrary-host media URL not a fit for next/image's remote allowlist.
+      <img
+        src={src}
+        alt={media?.originalFilename ?? ''}
+        className="size-full rounded-xl object-cover"
+      />
+    );
+  }
+
+  return (
+    <svg
+      className="size-12 md:size-16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <circle cx="8.5" cy="8.5" r="1.5" />
+      <path d="M21 15l-5-5L5 21" />
+    </svg>
+  );
+}
 
 export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sectionId: string }) {
   const project = PROJECTS[slug];
@@ -62,6 +101,10 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
   const subtitle = translation?.subtitle ?? null;
   const description = translation?.description ?? null;
   const buttonText = translation?.buttonText ?? null;
+  // A minimal, honest readiness signal for the badges below — a section
+  // with no title in the language being previewed isn't actually ready,
+  // whatever the rest of this mock UI implies.
+  const isReadyToPublish = Boolean(title && title.trim());
 
   async function handlePublish() {
     if (!section) return;
@@ -212,9 +255,19 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
 
         <div className="flex-1" />
 
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF8F1] px-2 py-1 text-[9px] font-bold text-[#16865C]">
-          <span className="size-1.5 rounded-full bg-[#23A36D]" />
-          Ready to publish
+        <span
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[9px] font-bold',
+            isReadyToPublish ? 'bg-[#EAF8F1] text-[#16865C]' : 'bg-[#FEF3E7] text-[#B7791F]',
+          )}
+        >
+          <span
+            className={cn(
+              'size-1.5 rounded-full',
+              isReadyToPublish ? 'bg-[#23A36D]' : 'bg-[#DD9A2B]',
+            )}
+          />
+          {isReadyToPublish ? 'Ready to publish' : `Missing ${language} title`}
         </span>
       </div>
 
@@ -241,9 +294,12 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
               {project.label}
             </div>
             <div className="ml-auto flex gap-6 text-[10px] text-[#5E6C84]">
-              {['Home', 'About', 'Products', 'Water Solutions', 'FAQ', 'Contact'].map((link) => (
-                <span key={link} className={link === 'Home' ? 'font-bold text-[#0052CC]' : ''}>
-                  {link}
+              {PUBLIC_LINK_OPTIONS[slug].map(({ label }) => (
+                <span
+                  key={label}
+                  className={label === section.pageKey ? 'font-bold text-[#0052CC]' : ''}
+                >
+                  {label}
                 </span>
               ))}
             </div>
@@ -257,6 +313,7 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
             description={description}
             buttonText={buttonText}
             contentJson={translation?.contentJson}
+            primaryMedia={section.primaryMedia}
           />
         </div>
       </div>
@@ -279,9 +336,19 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
             {device.charAt(0).toUpperCase() + device.slice(1)}
           </span>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF8F1] px-2 py-1 text-[9px] font-bold text-[#16865C]">
-          <span className="size-1.5 rounded-full bg-[#23A36D]" />
-          Validation passed
+        <span
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[9px] font-bold',
+            isReadyToPublish ? 'bg-[#EAF8F1] text-[#16865C]' : 'bg-[#FEF3E7] text-[#B7791F]',
+          )}
+        >
+          <span
+            className={cn(
+              'size-1.5 rounded-full',
+              isReadyToPublish ? 'bg-[#23A36D]' : 'bg-[#DD9A2B]',
+            )}
+          />
+          {isReadyToPublish ? 'Validation passed' : 'Validation incomplete'}
         </span>
       </div>
 
@@ -303,6 +370,7 @@ type SectionTypePreviewProps = {
   description: string | null;
   buttonText: string | null;
   contentJson: Record<string, unknown> | null | undefined;
+  primaryMedia: CmsSectionDetail['primaryMedia'];
 };
 
 function SectionTypePreview({
@@ -313,6 +381,7 @@ function SectionTypePreview({
   description,
   buttonText,
   contentJson,
+  primaryMedia,
 }: SectionTypePreviewProps) {
   const badge = (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E3F7FA] px-2.5 py-1.5 text-[9px] font-extrabold tracking-wide text-[#007F95]">
@@ -375,18 +444,8 @@ function SectionTypePreview({
               </p>
             )}
           </div>
-          <div className="flex h-[200px] items-center justify-center rounded-xl bg-[#F2F4F7] text-[#98A2B3] md:h-[260px]">
-            <svg
-              className="size-12 md:size-16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.2"
-            >
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <circle cx="8.5" cy="8.5" r="1.5" />
-              <path d="M21 15l-5-5L5 21" />
-            </svg>
+          <div className="flex h-[200px] items-center justify-center overflow-hidden rounded-xl bg-[#F2F4F7] text-[#98A2B3] md:h-[260px]">
+            <PrimaryMediaPreview media={primaryMedia} />
           </div>
         </section>
       );
@@ -397,18 +456,8 @@ function SectionTypePreview({
           className="flex min-h-[380px] flex-col items-center gap-8 bg-gradient-to-br from-[#F8FAFC] via-[#F0F4FF] to-[#E8F0FE] px-6 py-10 md:grid md:px-[54px] md:py-[52px]"
           style={{ gridTemplateColumns: '.45fr .55fr' }}
         >
-          <div className="flex h-[200px] w-full items-center justify-center rounded-xl bg-[#E3E8EE] text-[#98A2B3] md:h-[240px]">
-            <svg
-              className="size-12 md:size-16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.2"
-            >
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <circle cx="8.5" cy="8.5" r="1.5" />
-              <path d="M21 15l-5-5L5 21" />
-            </svg>
+          <div className="flex h-[200px] w-full items-center justify-center overflow-hidden rounded-xl bg-[#E3E8EE] text-[#98A2B3] md:h-[240px]">
+            <PrimaryMediaPreview media={primaryMedia} />
           </div>
           <div>
             {badge}
@@ -499,7 +548,7 @@ function SectionTypePreview({
               ))
             ) : (
               <p className="text-[11px] text-[#98A2B3] italic">
-                No FAQs in contentJson. Add faqs array to populate.
+                No FAQs in contentJson. Add a faqs array to populate.
               </p>
             )}
           </div>

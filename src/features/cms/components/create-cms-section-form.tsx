@@ -5,7 +5,7 @@ import { Check, Eye, ImagePlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,8 @@ import {
   type CreateCmsSectionFormValues,
 } from '../schemas/create-cms-section-schema';
 import type { LanguageCode, CmsSectionTranslationInput } from '../types';
+import { ButtonLinkField } from './button-link-field';
+import { StructuredContentEditor } from './structured-content-editor';
 
 const PAGE_OPTIONS: Record<string, string> = {
   Home: 'Home',
@@ -111,6 +113,8 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
       },
     },
   });
+
+  const sectionType = useWatch({ control, name: 'sectionType' });
 
   async function onSubmit(values: CreateCmsSectionFormValues) {
     setServerError(null);
@@ -449,13 +453,19 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
                         >
                           Button URL
                         </Label>
-                        <Input
-                          id={`button-url-${lang}`}
-                          {...register(`translations.${lang}.buttonUrl`)}
-                          placeholder="/page-or-section"
-                          className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                        <Controller
+                          control={control}
+                          name={`translations.${lang}.buttonUrl`}
+                          render={({ field }) => (
+                            <ButtonLinkField
+                              id={`button-url-${lang}`}
+                              slug={slug}
+                              value={field.value}
+                              onChange={field.onChange}
+                              error={errors.translations?.[lang]?.buttonUrl?.message}
+                            />
+                          )}
                         />
-                        <FieldError message={errors.translations?.[lang]?.buttonUrl?.message} />
                       </div>
                     </div>
 
@@ -464,22 +474,21 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
                     <h3 className="text-saat-ink mb-3 text-xs font-bold">Structured Content</h3>
 
                     <div>
-                      <Label
-                        htmlFor={`content-json-${lang}`}
-                        className="mb-1.5 text-[11px] font-bold text-[#44546F]"
-                      >
+                      <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
                         Additional Content
                       </Label>
-                      <Textarea
-                        id={`content-json-${lang}`}
-                        {...register(`translations.${lang}.contentJson`)}
-                        placeholder="Optional structured content for cards, FAQ items, testimonials or other section data."
-                        className="text-saat-ink min-h-24 rounded-lg border-[#CAD2DE] bg-white text-[11px] leading-relaxed"
+                      <Controller
+                        control={control}
+                        name={`translations.${lang}.contentJson`}
+                        render={({ field }) => (
+                          <StructuredContentEditor
+                            sectionType={sectionType}
+                            value={field.value}
+                            onChange={field.onChange}
+                            error={errors.translations?.[lang]?.contentJson?.message}
+                          />
+                        )}
                       />
-                      <FieldError message={errors.translations?.[lang]?.contentJson?.message} />
-                      <HelpText>
-                        Use only when the selected section type needs repeated or structured items.
-                      </HelpText>
                     </div>
                   </TabsContent>
                 ))}
