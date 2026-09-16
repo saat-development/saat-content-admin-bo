@@ -33,7 +33,7 @@ vi.mock('next/navigation', () => ({
 
 const baseSection: CmsSectionDetail = {
   id: 'section-1',
-  project: 'WATER',
+  project: 'WASH',
   pageKey: 'Home',
   sectionKey: 'home-hero',
   sectionType: 'Hero',
@@ -66,14 +66,14 @@ const baseSection: CmsSectionDetail = {
   ],
 };
 
-function renderForm() {
+function renderForm(slug: 'wash' | 'water' = 'wash') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <EditCmsSectionForm slug="water" sectionId="section-1" />
+      <EditCmsSectionForm slug={slug} sectionId="section-1" />
     </QueryClientProvider>,
   );
 }
@@ -96,12 +96,29 @@ describe('EditCmsSectionForm', () => {
     renderForm();
 
     expect(await screen.findByDisplayValue('Existing Title')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('home-hero')).toBeInTheDocument();
+    // home-hero is a recognized WASH section, so it renders as a read-only
+    // "Page > Section" summary plus Key/Type badges rather than a free text input.
+    expect(screen.getByText('Section Key: home-hero')).toBeInTheDocument();
+    expect(screen.getByText('Section Type: Hero')).toBeInTheDocument();
     expect(screen.getByText('hero.png')).toBeInTheDocument();
   });
 
+  it('keeps a legacy/unknown sectionKey freely editable and unchanged', async () => {
+    fetchCmsSectionByIdMock.mockResolvedValue({
+      ...baseSection,
+      pageKey: 'Home',
+      sectionKey: 'legacy-custom-block',
+      sectionType: 'Impact',
+    });
+    renderForm();
+
+    expect(await screen.findByDisplayValue('Existing Title')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('legacy-custom-block')).toBeInTheDocument();
+    expect(screen.getByText(/legacy\/custom section/i)).toBeInTheDocument();
+  });
+
   it('shows an error instead of the form when the section belongs to a different project', async () => {
-    fetchCmsSectionByIdMock.mockResolvedValue({ ...baseSection, project: 'WASH' });
+    fetchCmsSectionByIdMock.mockResolvedValue({ ...baseSection, project: 'WATER' });
     renderForm();
 
     expect(
@@ -189,5 +206,116 @@ describe('EditCmsSectionForm', () => {
     await user.click(saveButton);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('boom');
+  });
+
+  describe('project scoping: WASH-only locking must not apply to WATER', () => {
+    it('slug="wash" keeps a known home-hero section locked/read-only', async () => {
+      renderForm('wash');
+
+      expect(await screen.findByDisplayValue('Existing Title')).toBeInTheDocument();
+      expect(screen.getByText('Section Key: home-hero')).toBeInTheDocument();
+      expect(screen.getByText('Section Type: Hero')).toBeInTheDocument();
+      // No free-text Section Key input in the locked state.
+      expect(screen.queryByLabelText(/section key/i)).not.toBeInTheDocument();
+    });
+
+    it('slug="water" does NOT lock a section just because its sectionKey matches a WASH one', async () => {
+      fetchCmsSectionByIdMock.mockResolvedValue({ ...baseSection, project: 'WATER' });
+      renderForm('water');
+
+      expect(await screen.findByDisplayValue('Existing Title')).toBeInTheDocument();
+      // sectionKey is still "home-hero", but for WATER it must stay a free,
+      // editable field rather than being recognized/locked as a WASH section.
+      expect(screen.getByDisplayValue('home-hero')).toBeInTheDocument();
+      expect(screen.queryByText('Section Key: home-hero')).not.toBeInTheDocument();
+    });
+
+    it('slug="water" never applies WASH guided validation even if sectionKey matches one', async () => {
+      const user = userEvent.setup();
+      fetchCmsSectionByIdMock.mockResolvedValue({
+        ...baseSection,
+        project: 'WATER',
+        sectionKey: 'home-faq',
+        sectionType: 'FAQ',
+        translations: [
+          {
+            ...baseSection.translations![0],
+            contentJson: { faqs: [{ question: 'Q only, no answer', answer: '' }] },
+          },
+        ],
+      });
+      renderForm('water');
+
+      await screen.findByDisplayValue('Existing Title');
+
+      const [saveButton] = screen.getAllByRole('button', { name: /save changes/i });
+      await user.click(saveButton);
+
+      // WASH's FAQ guided validation ("Each question needs both a question
+      // and an answer.") must not fire for a WATER section, even though its
+      // sectionKey/sectionType coincidentally match home-faq/FAQ.
+      await waitFor(() => {
+        expect(updateCmsSectionMock).toHaveBeenCalled();
+      });
+      expect(
+        screen.queryByText('Each question needs both a question and an answer.'),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('standard-card item completeness validation on Edit', () => {
+    it('blocks Save Changes for home-benefits with a blank-title card', async () => {
+      const user = userEvent.setup();
+      fetchCmsSectionByIdMock.mockResolvedValue({
+        ...baseSection,
+        sectionKey: 'home-benefits',
+        sectionType: 'Cards',
+        translations: [
+          {
+            ...baseSection.translations![0],
+            contentJson: { items: [{ title: '', description: 'Cuts water usage.' }] },
+          },
+        ],
+      });
+      renderForm('wash');
+
+      await screen.findByDisplayValue('Existing Title');
+
+      const [saveButton] = screen.getAllByRole('button', { name: /save changes/i });
+      await user.click(saveButton);
+
+      expect(
+        await screen.findByText('Each item needs a title and description.'),
+      ).toBeInTheDocument();
+      expect(updateCmsSectionMock).not.toHaveBeenCalled();
+    });
+
+    it('allows Save Changes for home-benefits once the card is complete', async () => {
+      const user = userEvent.setup();
+      fetchCmsSectionByIdMock.mockResolvedValue({
+        ...baseSection,
+        sectionKey: 'home-benefits',
+        sectionType: 'Cards',
+        translations: [
+          {
+            ...baseSection.translations![0],
+            contentJson: { items: [{ title: 'Save Water', description: 'Cuts water usage.' }] },
+          },
+        ],
+      });
+      renderForm('wash');
+
+      await screen.findByDisplayValue('Existing Title');
+
+      const [saveButton] = screen.getAllByRole('button', { name: /save changes/i });
+      await user.click(saveButton);
+
+      await waitFor(() => {
+        expect(updateCmsSectionMock).toHaveBeenCalled();
+      });
+      expect(
+        screen.queryByText('Each item needs a title and description.'),
+      ).not.toBeInTheDocument();
+    });
   });
 });

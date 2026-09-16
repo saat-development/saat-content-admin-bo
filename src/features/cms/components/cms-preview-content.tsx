@@ -1,7 +1,17 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Monitor, Smartphone, Tablet } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Clock,
+  Mail,
+  MapPin,
+  Monitor,
+  Phone,
+  Smartphone,
+  Tablet,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
@@ -10,9 +20,24 @@ import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 import { cn } from '@/lib/utils';
 
 import { fetchCmsSectionById, updateCmsSectionStatus } from '../api/cms-api';
+import { isGuidedContactInfoSection } from '../guided-contact-info-sections';
+import { isGuidedContactOfficeSection } from '../guided-contact-office-sections';
 import { PUBLIC_LINK_OPTIONS } from '../lib/public-link-options';
 import type { CmsSectionDetail, LanguageCode } from '../types';
+import { isSecondaryButtonPairIncomplete } from './cta-secondary-button-editor';
 import { toast } from 'sonner';
+
+const CONTACT_PREVIEW_ICONS = { Phone, Mail, MapPin, Clock } as const;
+type ContactPreviewIconName = keyof typeof CONTACT_PREVIEW_ICONS;
+
+function resolveContactPreviewIcon(
+  name: unknown,
+  fallback: ContactPreviewIconName,
+): ContactPreviewIconName {
+  return typeof name === 'string' && name in CONTACT_PREVIEW_ICONS
+    ? (name as ContactPreviewIconName)
+    : fallback;
+}
 
 type Device = 'desktop' | 'tablet' | 'mobile';
 
@@ -22,26 +47,35 @@ const DEVICE_WIDTHS: Record<Device, string> = {
   mobile: '375px',
 };
 
-function mediaThumbSrc(media: CmsSectionDetail['primaryMedia']): string | null {
-  const rawUrl = media?.publicUrl?.trim();
-  if (!rawUrl) return null;
-  if (/^https?:\/\//i.test(rawUrl)) return rawUrl;
+function resolvePublicMediaUrl(rawUrl: string | null | undefined): string | null {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
 
   const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
-  return `${baseUrl}${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`;
+  return `${baseUrl}${trimmed.startsWith('/') ? trimmed : `/${trimmed}`}`;
 }
 
-function PrimaryMediaPreview({ media }: { media: CmsSectionDetail['primaryMedia'] }) {
-  const src = mediaThumbSrc(media);
+function mediaThumbSrc(media: CmsSectionDetail['primaryMedia']): string | null {
+  return resolvePublicMediaUrl(media?.publicUrl);
+}
 
+function firstValidHeroImageUrl(
+  contentJson: Record<string, unknown> | null | undefined,
+): string | null {
+  const images = contentJson?.images;
+  if (!Array.isArray(images) || images.length === 0) return null;
+  const isNonEmptyString = (value: unknown): value is string =>
+    typeof value === 'string' && value.trim() !== '';
+  if (!images.every(isNonEmptyString)) return null;
+  return images[0];
+}
+
+function MediaImagePreview({ src, alt }: { src: string | null; alt: string }) {
   if (src) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- dynamic, arbitrary-host media URL not a fit for next/image's remote allowlist.
-      <img
-        src={src}
-        alt={media?.originalFilename ?? ''}
-        className="size-full rounded-xl object-cover"
-      />
+      <img src={src} alt={alt} className="size-full rounded-xl object-cover" />
     );
   }
 
@@ -101,9 +135,7 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
   const subtitle = translation?.subtitle ?? null;
   const description = translation?.description ?? null;
   const buttonText = translation?.buttonText ?? null;
-  // A minimal, honest readiness signal for the badges below — a section
-  // with no title in the language being previewed isn't actually ready,
-  // whatever the rest of this mock UI implies.
+
   const isReadyToPublish = Boolean(title && title.trim());
 
   async function handlePublish() {
@@ -307,6 +339,7 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
 
           <SectionTypePreview
             sectionType={section.sectionType}
+            sectionKey={section.sectionKey}
             project={project}
             title={title}
             subtitle={subtitle}
@@ -364,6 +397,7 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
 
 type SectionTypePreviewProps = {
   sectionType: string;
+  sectionKey?: string;
   project: { label: string; accent: string };
   title: string | null;
   subtitle: string | null;
@@ -373,8 +407,9 @@ type SectionTypePreviewProps = {
   primaryMedia: CmsSectionDetail['primaryMedia'];
 };
 
-function SectionTypePreview({
+export function SectionTypePreview({
   sectionType,
+  sectionKey,
   project,
   title,
   subtitle,
@@ -393,9 +428,39 @@ function SectionTypePreview({
   const emptyLabel = <span className="text-[#98A2B3] italic">Not set</span>;
 
   switch (sectionType) {
-    case 'Hero':
+    case 'Hero': {
+      const heroImageSrc =
+        resolvePublicMediaUrl(firstValidHeroImageUrl(contentJson)) ?? mediaThumbSrc(primaryMedia);
+
+      const isHomeHero = sectionKey === 'home-hero';
+      const trustItems = isHomeHero
+        ? (() => {
+            const raw = contentJson?.trustItems;
+            return Array.isArray(raw) &&
+              raw.length > 0 &&
+              raw.every((item) => typeof item === 'string' && item.trim() !== '')
+              ? (raw as string[])
+              : [];
+          })()
+        : [];
+      const heroSecondaryButtonText =
+        isHomeHero && typeof contentJson?.secondaryButtonText === 'string'
+          ? contentJson.secondaryButtonText
+          : '';
+      const heroSecondaryButtonUrl =
+        isHomeHero && typeof contentJson?.secondaryButtonUrl === 'string'
+          ? contentJson.secondaryButtonUrl
+          : '';
+      const showHeroSecondaryButton =
+        isHomeHero &&
+        heroSecondaryButtonText.trim() !== '' &&
+        !isSecondaryButtonPairIncomplete(heroSecondaryButtonText, heroSecondaryButtonUrl);
+
       return (
-        <section className="flex min-h-[430px] items-center bg-gradient-to-br from-[#E8F8FB] via-[#F8FCFD] to-[#D9F4F0] px-6 py-10 md:px-[54px] md:py-[52px]">
+        <section
+          className="flex min-h-[430px] flex-col items-center gap-8 bg-gradient-to-br from-[#E8F8FB] via-[#F8FCFD] to-[#D9F4F0] px-6 py-10 md:grid md:px-[54px] md:py-[52px]"
+          style={{ gridTemplateColumns: '.55fr .45fr' }}
+        >
           <div className="w-full">
             {badge}
             <h2 className="mt-4 text-[24px] leading-[1.12] tracking-tight text-[#173A52] md:text-[38px]">
@@ -411,16 +476,39 @@ function SectionTypePreview({
                 {description}
               </p>
             )}
-            {buttonText && (
+            {(buttonText || showHeroSecondaryButton) && (
               <div className="mt-5 flex items-center gap-2.5">
-                <span className="rounded-lg bg-[#0052CC] px-4 py-2.5 text-[10px] font-bold text-white">
-                  {buttonText}
-                </span>
+                {buttonText && (
+                  <span className="rounded-lg bg-[#0052CC] px-4 py-2.5 text-[10px] font-bold text-white">
+                    {buttonText}
+                  </span>
+                )}
+                {showHeroSecondaryButton && (
+                  <span className="rounded-lg border border-[#0052CC] px-4 py-2.5 text-[10px] font-bold text-[#0052CC]">
+                    {heroSecondaryButtonText}
+                  </span>
+                )}
+              </div>
+            )}
+            {trustItems.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {trustItems.map((item, i) => (
+                  <span
+                    key={i}
+                    className="rounded-full bg-white/70 px-2.5 py-1 text-[9px] font-semibold text-[#173A52]"
+                  >
+                    {item}
+                  </span>
+                ))}
               </div>
             )}
           </div>
+          <div className="flex h-[200px] w-full items-center justify-center overflow-hidden rounded-xl bg-white/60 text-[#98A2B3] md:h-[260px]">
+            <MediaImagePreview src={heroImageSrc} alt={title || 'Hero image'} />
+          </div>
         </section>
       );
+    }
 
     case 'About':
       return (
@@ -445,7 +533,10 @@ function SectionTypePreview({
             )}
           </div>
           <div className="flex h-[200px] items-center justify-center overflow-hidden rounded-xl bg-[#F2F4F7] text-[#98A2B3] md:h-[260px]">
-            <PrimaryMediaPreview media={primaryMedia} />
+            <MediaImagePreview
+              src={mediaThumbSrc(primaryMedia)}
+              alt={primaryMedia?.originalFilename ?? ''}
+            />
           </div>
         </section>
       );
@@ -457,7 +548,10 @@ function SectionTypePreview({
           style={{ gridTemplateColumns: '.45fr .55fr' }}
         >
           <div className="flex h-[200px] w-full items-center justify-center overflow-hidden rounded-xl bg-[#E3E8EE] text-[#98A2B3] md:h-[240px]">
-            <PrimaryMediaPreview media={primaryMedia} />
+            <MediaImagePreview
+              src={mediaThumbSrc(primaryMedia)}
+              alt={primaryMedia?.originalFilename ?? ''}
+            />
           </div>
           <div>
             {badge}
@@ -484,7 +578,8 @@ function SectionTypePreview({
       );
 
     case 'Cards': {
-      const rawItems = Array.isArray(contentJson?.items) ? contentJson!.items : [];
+      const cardsKey = sectionKey === 'home-about' ? 'features' : 'items';
+      const rawItems = Array.isArray(contentJson?.[cardsKey]) ? contentJson![cardsKey] : [];
       const items = rawItems.filter(
         (item): item is Record<string, string> =>
           item != null && typeof item === 'object' && !Array.isArray(item),
@@ -511,7 +606,7 @@ function SectionTypePreview({
               ))
             ) : (
               <p className="col-span-full text-[11px] text-[#98A2B3] italic">
-                No cards in contentJson. Add items array to populate.
+                No cards in contentJson. Add {cardsKey} array to populate.
               </p>
             )}
           </div>
@@ -557,6 +652,140 @@ function SectionTypePreview({
     }
 
     case 'Contact': {
+      if (sectionKey && isGuidedContactInfoSection(sectionKey)) {
+        const rawItems = Array.isArray(contentJson?.items) ? contentJson!.items : [];
+        const items = rawItems.filter(
+          (item): item is Record<string, unknown> =>
+            item != null && typeof item === 'object' && !Array.isArray(item),
+        );
+
+        return (
+          <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
+            {badge}
+            <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
+              {title || emptyLabel}
+            </h2>
+            {subtitle && (
+              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
+            )}
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+              {items.length > 0 ? (
+                items.map((item, i) => {
+                  const Icon = CONTACT_PREVIEW_ICONS[resolveContactPreviewIcon(item.icon, 'Phone')];
+                  return (
+                    <div
+                      key={i}
+                      className="flex items-start gap-3 rounded-xl border border-[#E3E8EE] bg-white p-5"
+                    >
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#EAF8F1] text-[#16865C]">
+                        <Icon className="size-4" />
+                      </span>
+                      <div>
+                        <div className="text-[12px] font-semibold text-[#344054]">
+                          {typeof item.title === 'string' && item.title
+                            ? item.title
+                            : `Item ${i + 1}`}
+                        </div>
+                        <div className="mt-0.5 text-[10px] font-medium text-[#5D6B82]">
+                          {typeof item.value === 'string' ? item.value : ''}
+                        </div>
+                        <div className="mt-1 text-[10px] leading-[1.5] text-[#7B8797]">
+                          {typeof item.description === 'string' ? item.description : ''}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="col-span-full text-[11px] text-[#98A2B3] italic">
+                  No contact items in contentJson. Add an items array to populate.
+                </p>
+              )}
+            </div>
+          </section>
+        );
+      }
+
+      if (sectionKey && isGuidedContactOfficeSection(sectionKey)) {
+        const rawDetails = Array.isArray(contentJson?.details) ? contentJson!.details : [];
+        const details = rawDetails.filter(
+          (detail): detail is Record<string, unknown> =>
+            detail != null && typeof detail === 'object' && !Array.isArray(detail),
+        );
+        const mapQuery = typeof contentJson?.mapQuery === 'string' ? contentJson.mapQuery : '';
+        // Same embed URL construction as saatwash-fe's Contact.tsx — Preview
+        // never generates or stores this, only builds it transiently to render.
+        const mapEmbedSrc = mapQuery
+          ? `https://www.google.com/maps?q=${encodeURIComponent(mapQuery)}&output=embed`
+          : null;
+
+        return (
+          <section className="grid min-h-[400px] grid-cols-1 gap-8 bg-white px-6 py-10 md:grid-cols-2 md:px-[54px] md:py-[52px]">
+            <div>
+              {badge}
+              <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
+                {title || emptyLabel}
+              </h2>
+              {subtitle && (
+                <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
+              )}
+              <h3 className="mt-5 text-[11px] font-bold text-[#344054]">Office Details</h3>
+              <div className="mt-2 space-y-3">
+                {details.length > 0 ? (
+                  details.map((detail, i) => {
+                    const Icon =
+                      CONTACT_PREVIEW_ICONS[resolveContactPreviewIcon(detail.icon, 'MapPin')];
+                    const lines = Array.isArray(detail.lines)
+                      ? detail.lines.filter((line): line is string => typeof line === 'string')
+                      : [];
+                    return (
+                      <div key={i} className="flex items-start gap-3">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#EAF8F1] text-[#16865C]">
+                          <Icon className="size-4" />
+                        </span>
+                        <div>
+                          <div className="text-[11px] font-semibold text-[#344054]">
+                            {typeof detail.title === 'string' && detail.title
+                              ? detail.title
+                              : `Office Detail ${i + 1}`}
+                          </div>
+                          {lines.map((line, lineIndex) => (
+                            <p key={lineIndex} className="mt-0.5 text-[10px] text-[#7B8797]">
+                              {line}
+                            </p>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p className="text-[11px] text-[#98A2B3] italic">
+                    No office details in contentJson. Add a details array to populate.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex h-[220px] w-full flex-col overflow-hidden rounded-xl border border-[#E3E8EE] bg-[#F8FAFC] md:h-[260px]">
+              {mapEmbedSrc ? (
+                <iframe
+                  title="Map preview"
+                  src={mapEmbedSrc}
+                  className="size-full border-0"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              ) : (
+                <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-4 text-center">
+                  <span className="text-[10px] font-semibold text-[#344054]">Map Query</span>
+                  <span className="text-[10px] text-[#98A2B3] italic">Not set</span>
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      }
+
       const email = typeof contentJson?.email === 'string' ? contentJson.email : null;
       const phone = typeof contentJson?.phone === 'string' ? contentJson.phone : null;
       const address = typeof contentJson?.address === 'string' ? contentJson.address : null;
@@ -607,7 +836,14 @@ function SectionTypePreview({
       );
     }
 
-    case 'CTA':
+    case 'CTA': {
+      const secondaryButtonText =
+        typeof contentJson?.secondaryButtonText === 'string' ? contentJson.secondaryButtonText : '';
+      const secondaryButtonUrl =
+        typeof contentJson?.secondaryButtonUrl === 'string' ? contentJson.secondaryButtonUrl : '';
+
+      const showSecondaryButton = Boolean(secondaryButtonText.trim() && secondaryButtonUrl.trim());
+
       return (
         <section className="flex min-h-[250px] items-center justify-center bg-gradient-to-r from-[#0052CC] to-[#003D99] px-6 py-10 text-center md:min-h-[300px] md:px-[54px] md:py-[52px]">
           <div className="max-w-[600px]">
@@ -623,14 +859,24 @@ function SectionTypePreview({
                 {description}
               </p>
             )}
-            {buttonText && (
-              <span className="mt-5 inline-block rounded-lg bg-white px-6 py-3 text-[10px] font-bold text-[#0052CC] md:text-[11px]">
-                {buttonText}
-              </span>
+            {(buttonText || showSecondaryButton) && (
+              <div className="mt-5 flex items-center justify-center gap-2.5">
+                {buttonText && (
+                  <span className="inline-block rounded-lg bg-white px-6 py-3 text-[10px] font-bold text-[#0052CC] md:text-[11px]">
+                    {buttonText}
+                  </span>
+                )}
+                {showSecondaryButton && (
+                  <span className="inline-block rounded-lg border border-white/70 px-6 py-3 text-[10px] font-bold text-white md:text-[11px]">
+                    {secondaryButtonText}
+                  </span>
+                )}
+              </div>
             )}
           </div>
         </section>
       );
+    }
 
     default:
       return (

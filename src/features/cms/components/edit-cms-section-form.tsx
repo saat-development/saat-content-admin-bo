@@ -39,7 +39,24 @@ import type {
   CmsSectionTranslationInput,
   LanguageCode,
 } from '../types';
+import { isGuidedContactInfoSection } from '../guided-contact-info-sections';
+import { isGuidedContactOfficeSection } from '../guided-contact-office-sections';
+import { isGuidedCtaSection } from '../guided-cta-sections';
+import { isGuidedFaqSection } from '../guided-faq-sections';
+import { isGuidedHeroSection } from '../guided-hero-sections';
+import { getStandardCardSectionConfig } from '../standard-card-sections';
+import { findWashSectionByKey } from '../wash-sections';
 import { ButtonLinkField } from './button-link-field';
+import { countIncompleteContactInfoItems } from './contact-info-editor';
+import { countInvalidOfficeDetails } from './contact-office-editor';
+import { isSecondaryButtonIncomplete } from './cta-secondary-button-editor';
+import { countIncompleteFaqItems } from './faq-editor';
+import {
+  hasBlankHeroImages,
+  hasBlankHeroTrustItems,
+  isHeroSecondaryButtonIncomplete,
+} from './hero-editor';
+import { countIncompleteStandardCardItems, countStandardCardItems } from './standard-cards-editor';
 import { StructuredContentEditor } from './structured-content-editor';
 
 const PAGE_OPTIONS: Record<string, string> = {
@@ -77,7 +94,18 @@ const editTranslationSchema = z.object({
   contentJson: z.string(),
 });
 
-const editFormSchema = z.object({
+function isTranslationEmpty(t: z.infer<typeof editTranslationSchema>): boolean {
+  return (
+    !t.title.trim() &&
+    !t.subtitle.trim() &&
+    !t.description.trim() &&
+    !t.buttonText.trim() &&
+    !t.buttonUrl.trim() &&
+    !t.contentJson.trim()
+  );
+}
+
+const baseEditFormSchema = z.object({
   page: z.string().trim().min(1, 'Page is required'),
   sectionType: z.string().trim().min(1, 'Section type is required'),
   sectionKey: z
@@ -92,6 +120,105 @@ const editFormSchema = z.object({
   }),
 });
 
+const washGuidedEditFormSchema = baseEditFormSchema.superRefine((values, ctx) => {
+  const config = getStandardCardSectionConfig(values.sectionKey);
+
+  for (const lang of ['EN', 'KM'] as const) {
+    const translation = values.translations[lang];
+    if (isTranslationEmpty(translation)) continue;
+
+    if (config) {
+      const jsonKey = config.jsonKey ?? 'items';
+      if (config.minItems) {
+        const count = countStandardCardItems(translation.contentJson, jsonKey);
+        if (count < config.minItems) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['translations', lang, 'contentJson'],
+            message: `Add at least ${config.minItems} ${config.itemLabel.toLowerCase()}s.`,
+          });
+        }
+      }
+
+      if (countIncompleteStandardCardItems(translation.contentJson, jsonKey) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each item needs a title and description.',
+        });
+      }
+    }
+
+    if (isGuidedFaqSection(values.sectionKey)) {
+      if (countIncompleteFaqItems(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each question needs both a question and an answer.',
+        });
+      }
+    }
+
+    if (isGuidedCtaSection(values.sectionKey)) {
+      if (isSecondaryButtonIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Secondary button needs both text and a URL, or leave both blank.',
+        });
+      }
+    }
+
+    if (isGuidedHeroSection(values.sectionKey)) {
+      if (hasBlankHeroImages(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Remove blank hero images, or fill them in.',
+        });
+      }
+      if (hasBlankHeroTrustItems(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Remove blank trust items, or fill them in.',
+        });
+      }
+      if (isHeroSecondaryButtonIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Secondary button needs both text and a URL, or leave both blank.',
+        });
+      }
+    }
+
+    if (isGuidedContactInfoSection(values.sectionKey)) {
+      if (countIncompleteContactInfoItems(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each contact item needs a title, value, and description.',
+        });
+      }
+    }
+
+    if (isGuidedContactOfficeSection(values.sectionKey)) {
+      if (countInvalidOfficeDetails(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each office detail needs a title and at least one non-blank line.',
+        });
+      }
+    }
+  }
+});
+
+function buildEditFormSchema(isWashProject: boolean) {
+  return isWashProject ? washGuidedEditFormSchema : baseEditFormSchema;
+}
+
 export function toTranslationInput(t: TranslationFormValues): CmsSectionTranslationInput {
   return {
     title: t.title.trim() || null,
@@ -99,11 +226,7 @@ export function toTranslationInput(t: TranslationFormValues): CmsSectionTranslat
     description: t.description.trim() || null,
     buttonText: t.buttonText.trim() || null,
     buttonUrl: t.buttonUrl.trim() || null,
-    // Send {} (not undefined) when cleared: content_json is a NOT NULL
-    // jsonb column defaulting to '{}', and the backend only overwrites
-    // an existing translation's contentJson when the field is present in
-    // the payload at all — omitting it here (as undefined) left the old
-    // JSON in place even after the admin removed every guided item.
+
     contentJson: t.contentJson.trim() ? (JSON.parse(t.contentJson) as Record<string, unknown>) : {},
   };
 }
@@ -209,6 +332,7 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
   const router = useRouter();
   const queryClient = useQueryClient();
   const project = PROJECTS[slug];
+  const isWashProject = slug === 'wash';
   const [serverError, setServerError] = useState<string | null>(null);
   const [section, setSection] = useState<CmsSectionDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -224,7 +348,7 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
     reset,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<EditFormValues>({
-    resolver: zodResolver(editFormSchema),
+    resolver: zodResolver(buildEditFormSchema(isWashProject)),
     defaultValues: {
       page: 'Home',
       sectionType: '',
@@ -298,6 +422,13 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
   }, [sectionId, reset, project.code]);
 
   const sectionType = useWatch({ control, name: 'sectionType' });
+  const sectionKey = useWatch({ control, name: 'sectionKey' });
+  const isCtaSection = isWashProject && isGuidedCtaSection(sectionKey);
+
+  const matchedWashSection =
+    isWashProject && section
+      ? findWashSectionByKey(section.pageKey, section.sectionKey)
+      : undefined;
 
   async function onSubmit(values: EditFormValues): Promise<boolean> {
     setServerError(null);
@@ -551,72 +682,108 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
             </div>
 
             <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
-              <div>
-                <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
-                  Page <span className="text-[#C9372C]">*</span>
-                </Label>
-                <Controller
-                  control={control}
-                  name="page"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange} items={PAGE_OPTIONS}>
-                      <SelectTrigger className="text-saat-ink h-10 w-full rounded-lg border-[#CAD2DE] bg-white text-[11px]">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent align="start" alignItemWithTrigger={false}>
-                        {Object.entries(PAGE_OPTIONS).map(([value, label]) => (
-                          <SelectItem key={value} value={value}>
-                            {label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                <FieldError message={errors.page?.message} />
-              </div>
+              {matchedWashSection ? (
+                <div className="sm:col-span-2">
+                  <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                    Page &amp; Section
+                  </Label>
+                  <div className="text-saat-ink flex h-10 items-center rounded-lg border border-[#CAD2DE] bg-[#F7F9FB] px-3 text-[11px] font-semibold">
+                    {section.pageKey} &rsaquo; {matchedWashSection.label}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
+                    <span className="rounded bg-[#EDF2F7] px-1.5 py-0.5 font-semibold text-[#526176]">
+                      Section Key: {section.sectionKey}
+                    </span>
+                    <span className="rounded bg-[#EDF2F7] px-1.5 py-0.5 font-semibold text-[#526176]">
+                      Section Type: {section.sectionType}
+                    </span>
+                  </div>
+                  <HelpText>
+                    This is a recognized WASH section. Page, Section Type and Section Key are fixed
+                    to keep this section working on the public site.
+                  </HelpText>
+                  {/* Registered so the unchanged values still submit with the form. */}
+                  <input type="hidden" {...register('page')} />
+                  <input type="hidden" {...register('sectionType')} />
+                  <input type="hidden" {...register('sectionKey')} />
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                      Page <span className="text-[#C9372C]">*</span>
+                    </Label>
+                    <Controller
+                      control={control}
+                      name="page"
+                      render={({ field }) => (
+                        <Select
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          items={PAGE_OPTIONS}
+                        >
+                          <SelectTrigger className="text-saat-ink h-10 w-full rounded-lg border-[#CAD2DE] bg-white text-[11px]">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent align="start" alignItemWithTrigger={false}>
+                            {Object.entries(PAGE_OPTIONS).map(([value, label]) => (
+                              <SelectItem key={value} value={value}>
+                                {label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                    <FieldError message={errors.page?.message} />
+                  </div>
 
-              <div>
-                <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
-                  Section Type <span className="text-[#C9372C]">*</span>
-                </Label>
-                <Controller
-                  control={control}
-                  name="sectionType"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger className="text-saat-ink h-10 w-full rounded-lg border-[#CAD2DE] bg-white text-[11px]">
-                        <SelectValue placeholder="Select type" />
-                      </SelectTrigger>
-                      <SelectContent align="start" alignItemWithTrigger={false}>
-                        {SECTION_TYPE_OPTIONS.map((option) => (
-                          <SelectItem key={option} value={option}>
-                            {option}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                <FieldError message={errors.sectionType?.message} />
-              </div>
+                  <div>
+                    <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                      Section Type <span className="text-[#C9372C]">*</span>
+                    </Label>
+                    <Controller
+                      control={control}
+                      name="sectionType"
+                      render={({ field }) => (
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <SelectTrigger className="text-saat-ink h-10 w-full rounded-lg border-[#CAD2DE] bg-white text-[11px]">
+                            <SelectValue placeholder="Select type" />
+                          </SelectTrigger>
+                          <SelectContent align="start" alignItemWithTrigger={false}>
+                            {SECTION_TYPE_OPTIONS.map((option) => (
+                              <SelectItem key={option} value={option}>
+                                {option}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                    <FieldError message={errors.sectionType?.message} />
+                  </div>
 
-              <div>
-                <Label
-                  className="mb-1.5 text-[11px] font-bold text-[#44546F]"
-                  htmlFor="section-key"
-                >
-                  Section Key <span className="text-[#C9372C]">*</span>
-                </Label>
-                <Input
-                  id="section-key"
-                  {...register('sectionKey')}
-                  aria-invalid={Boolean(errors.sectionKey)}
-                  className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
-                />
-                <FieldError message={errors.sectionKey?.message} />
-                <HelpText>Stable internal identifier for this section.</HelpText>
-              </div>
+                  <div>
+                    <Label
+                      className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                      htmlFor="section-key"
+                    >
+                      Section Key <span className="text-[#C9372C]">*</span>
+                    </Label>
+                    <Input
+                      id="section-key"
+                      {...register('sectionKey')}
+                      aria-invalid={Boolean(errors.sectionKey)}
+                      className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                    />
+                    <FieldError message={errors.sectionKey?.message} />
+                    <HelpText>
+                      Legacy/custom section — this key does not match a known WASH section, so it
+                      stays freely editable and its value is preserved as-is.
+                    </HelpText>
+                  </div>
+                </>
+              )}
 
               <div>
                 <Label
@@ -723,6 +890,12 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
 
                     <h3 className="text-saat-ink mb-3 text-xs font-bold">Call to Action</h3>
 
+                    {isCtaSection && (
+                      <p className="text-saat-muted mb-2 text-[10px] font-bold tracking-wide uppercase">
+                        Primary Button
+                      </p>
+                    )}
+
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <Label
@@ -763,27 +936,56 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
                       </div>
                     </div>
 
-                    <div className="my-4 h-px bg-[#EDF0F4]" />
+                    {isCtaSection ? (
+                      <>
+                        <div className="my-4 h-px bg-[#EDF0F4]" />
 
-                    <h3 className="text-saat-ink mb-3 text-xs font-bold">Structured Content</h3>
+                        <p className="text-saat-muted mb-2 text-[10px] font-bold tracking-wide uppercase">
+                          Secondary Button
+                        </p>
 
-                    <div>
-                      <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
-                        Additional Content
-                      </Label>
-                      <Controller
-                        control={control}
-                        name={`translations.${lang}.contentJson`}
-                        render={({ field }) => (
-                          <StructuredContentEditor
-                            sectionType={sectionType}
-                            value={field.value}
-                            onChange={field.onChange}
-                            error={errors.translations?.[lang]?.contentJson?.message}
+                        <Controller
+                          control={control}
+                          name={`translations.${lang}.contentJson`}
+                          render={({ field }) => (
+                            <StructuredContentEditor
+                              sectionType={sectionType}
+                              sectionKey={isWashProject ? sectionKey : undefined}
+                              slug={isWashProject ? slug : undefined}
+                              value={field.value}
+                              onChange={field.onChange}
+                              error={errors.translations?.[lang]?.contentJson?.message}
+                            />
+                          )}
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <div className="my-4 h-px bg-[#EDF0F4]" />
+
+                        <h3 className="text-saat-ink mb-3 text-xs font-bold">Structured Content</h3>
+
+                        <div>
+                          <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                            Additional Content
+                          </Label>
+                          <Controller
+                            control={control}
+                            name={`translations.${lang}.contentJson`}
+                            render={({ field }) => (
+                              <StructuredContentEditor
+                                sectionType={sectionType}
+                                sectionKey={isWashProject ? sectionKey : undefined}
+                                slug={isWashProject ? slug : undefined}
+                                value={field.value}
+                                onChange={field.onChange}
+                                error={errors.translations?.[lang]?.contentJson?.message}
+                              />
+                            )}
                           />
-                        )}
-                      />
-                    </div>
+                        </div>
+                      </>
+                    )}
                   </TabsContent>
                 ))}
               </Tabs>

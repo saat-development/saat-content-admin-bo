@@ -4,6 +4,21 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import type { ProjectSlug } from '@/lib/projects';
+
+import { isGuidedContactInfoSection } from '../guided-contact-info-sections';
+import { isGuidedContactOfficeSection } from '../guided-contact-office-sections';
+import { isGuidedCtaSection } from '../guided-cta-sections';
+import { isGuidedFaqSection } from '../guided-faq-sections';
+import { isGuidedHeroSection } from '../guided-hero-sections';
+import { getStandardCardSectionConfig } from '../standard-card-sections';
+import { isTextOnlySection } from '../text-only-sections';
+import { ContactInfoEditor } from './contact-info-editor';
+import { ContactOfficeEditor } from './contact-office-editor';
+import { CtaSecondaryButtonEditor } from './cta-secondary-button-editor';
+import { FaqEditor } from './faq-editor';
+import { HeroEditor } from './hero-editor';
+import { StandardCardsEditor } from './standard-cards-editor';
 
 type FieldConfig = { key: string; label: string; placeholder: string; multiline: boolean };
 type Kind = 'faq' | 'cards' | 'raw';
@@ -97,15 +112,61 @@ function serializeItems(
 
 export function StructuredContentEditor({
   sectionType,
+  sectionKey,
+  slug,
   value,
   onChange,
   error,
 }: {
   sectionType: string;
+  sectionKey?: string;
+  slug?: ProjectSlug;
   value: string;
   onChange: (value: string) => void;
   error?: string;
 }) {
+  if (sectionKey && isTextOnlySection(sectionKey)) {
+    return (
+      <p className="text-saat-muted text-[10px] leading-snug italic">
+        This section doesn&apos;t use Additional Content — the fields above are all it needs.
+      </p>
+    );
+  }
+
+  const standardCardConfig = sectionKey ? getStandardCardSectionConfig(sectionKey) : undefined;
+  if (standardCardConfig) {
+    return (
+      <StandardCardsEditor
+        itemLabel={standardCardConfig.itemLabel}
+        jsonKey={standardCardConfig.jsonKey}
+        minItems={standardCardConfig.minItems}
+        value={value}
+        onChange={onChange}
+        error={error}
+      />
+    );
+  }
+
+  if (sectionKey && isGuidedFaqSection(sectionKey)) {
+    return <FaqEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && slug && isGuidedCtaSection(sectionKey)) {
+    return <CtaSecondaryButtonEditor slug={slug} value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && slug && isGuidedHeroSection(sectionKey)) {
+    return <HeroEditor slug={slug} value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isGuidedContactInfoSection(sectionKey)) {
+    return <ContactInfoEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isGuidedContactOfficeSection(sectionKey)) {
+    return <ContactOfficeEditor value={value} onChange={onChange} error={error} />;
+  }
+
   const kind = detectKind(sectionType);
   const useGuidedEditor = kind !== 'raw' && isGuidedShape(value, kind);
 

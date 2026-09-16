@@ -1,10 +1,11 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQuery } from '@tanstack/react-query';
 import { Check, Eye, ImagePlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 
@@ -26,17 +27,19 @@ import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 import type { MediaAsset } from '@/features/media/types';
 import { MediaPickerDialog } from '@/features/site-settings/components/media-picker-dialog';
 
-import { createCmsSection, upsertCmsSectionTranslation } from '../api/cms-api';
+import { createCmsSection, fetchCmsSections, upsertCmsSectionTranslation } from '../api/cms-api';
 import {
   createCmsSectionSchema,
   type CmsTranslationFormValues,
   type CreateCmsSectionFormValues,
 } from '../schemas/create-cms-section-schema';
+import { isGuidedCtaSection } from '../guided-cta-sections';
 import type { LanguageCode, CmsSectionTranslationInput } from '../types';
+import { getWashSectionsForPage, isWashPageKey, WASH_PAGE_OPTIONS } from '../wash-sections';
 import { ButtonLinkField } from './button-link-field';
 import { StructuredContentEditor } from './structured-content-editor';
 
-const PAGE_OPTIONS: Record<string, string> = {
+const GENERIC_PAGE_OPTIONS: Record<string, string> = {
   Home: 'Home',
   About: 'About',
   FAQ: 'FAQ',
@@ -90,6 +93,8 @@ function mediaThumbSrc(media: MediaAsset): string | null {
 export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
   const router = useRouter();
   const project = PROJECTS[slug];
+  const isWashProject = slug === 'wash';
+  const pageOptions = isWashProject ? WASH_PAGE_OPTIONS : GENERIC_PAGE_OPTIONS;
   const [serverError, setServerError] = useState<string | null>(null);
   const [visible, setVisible] = useState(false);
   const [primaryMedia, setPrimaryMedia] = useState<MediaAsset | null>(null);
@@ -99,13 +104,14 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
     control,
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<CreateCmsSectionFormValues>({
-    resolver: zodResolver(createCmsSectionSchema),
+    resolver: zodResolver(createCmsSectionSchema(isWashProject)),
     defaultValues: {
       page: 'Home',
       sectionType: '',
-      sectionKey: 'hero-home',
+      sectionKey: '',
       displayOrder: 1,
       translations: {
         EN: { ...EMPTY_TRANSLATION },
@@ -114,10 +120,52 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
     },
   });
 
+  const page = useWatch({ control, name: 'page' });
   const sectionType = useWatch({ control, name: 'sectionType' });
+  const sectionKey = useWatch({ control, name: 'sectionKey' });
+  const isCtaSection = isWashProject && isGuidedCtaSection(sectionKey);
+
+  const sectionOptions = useMemo(
+    () => (isWashProject ? getWashSectionsForPage(page) : []),
+    [isWashProject, page],
+  );
+
+  const { data: existingSectionsForPage } = useQuery({
+    queryKey: ['cms-sections-for-page', project.code, page],
+    queryFn: () => fetchCmsSections(project.code, { pageKey: page, limit: 100 }),
+    enabled: isWashProject && isWashPageKey(page),
+  });
+  const existingSectionKeys = useMemo(
+    () => new Set((existingSectionsForPage?.data ?? []).map((s) => s.sectionKey)),
+    [existingSectionsForPage],
+  );
+
+  useEffect(() => {
+    if (!isWashProject) return;
+    if (sectionKey && !sectionOptions.some((s) => s.sectionKey === sectionKey)) {
+      setValue('sectionKey', '');
+      setValue('sectionType', '');
+    }
+    // Only re-run when the available options for the page change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isWashProject, sectionOptions]);
+
+  function handleSectionSelect(nextSectionKey: string | null) {
+    const definition = sectionOptions.find((s) => s.sectionKey === nextSectionKey);
+    if (!definition) return;
+    setValue('sectionKey', definition.sectionKey, { shouldValidate: true });
+    setValue('sectionType', definition.sectionType, { shouldValidate: true });
+  }
 
   async function onSubmit(values: CreateCmsSectionFormValues) {
     setServerError(null);
+
+    if (existingSectionKeys.has(values.sectionKey)) {
+      setServerError(
+        `A "${values.sectionKey}" section already exists for ${project.label}. Edit the existing section instead of creating a duplicate.`,
+      );
+      return;
+    }
 
     try {
       for (const lang of ['EN', 'KM'] as LanguageCode[]) {
@@ -172,8 +220,11 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
         }
       }
 
-      const message =
+      const rawMessage =
         error instanceof Error ? error.message : 'Unable to save the section. Please try again.';
+      const message = /duplicate|unique|already exists/i.test(rawMessage)
+        ? `A section with the key "${values.sectionKey}" already exists for this project.`
+        : rawMessage;
       setServerError(message);
     }
   }
@@ -265,12 +316,12 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
                   control={control}
                   name="page"
                   render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange} items={PAGE_OPTIONS}>
+                    <Select value={field.value} onValueChange={field.onChange} items={pageOptions}>
                       <SelectTrigger className="text-saat-ink h-10 w-full rounded-lg border-[#CAD2DE] bg-white text-[11px]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent align="start" alignItemWithTrigger={false}>
-                        {Object.entries(PAGE_OPTIONS).map(([value, label]) => (
+                        {Object.entries(pageOptions).map(([value, label]) => (
                           <SelectItem key={value} value={value}>
                             {label}
                           </SelectItem>
@@ -282,47 +333,94 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
                 <FieldError message={errors.page?.message} />
               </div>
 
-              <div>
-                <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
-                  Section Type <span className="text-[#C9372C]">*</span>
-                </Label>
-                <Controller
-                  control={control}
-                  name="sectionType"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger className="text-saat-ink h-10 w-full rounded-lg border-[#CAD2DE] bg-white text-[11px]">
-                        <SelectValue placeholder="Select type" />
-                      </SelectTrigger>
-                      <SelectContent align="start" alignItemWithTrigger={false}>
-                        {SECTION_TYPE_OPTIONS.map((option) => (
-                          <SelectItem key={option} value={option}>
-                            {option}
+              {isWashProject ? (
+                <div className="sm:col-span-2">
+                  <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                    Section <span className="text-[#C9372C]">*</span>
+                  </Label>
+                  <Select value={sectionKey} onValueChange={handleSectionSelect}>
+                    <SelectTrigger className="text-saat-ink h-10 w-full rounded-lg border-[#CAD2DE] bg-white text-[11px]">
+                      <SelectValue placeholder="Select section" />
+                    </SelectTrigger>
+                    <SelectContent align="start" alignItemWithTrigger={false}>
+                      {sectionOptions.map((option) => {
+                        const isTaken = existingSectionKeys.has(option.sectionKey);
+                        return (
+                          <SelectItem
+                            key={option.sectionKey}
+                            value={option.sectionKey}
+                            disabled={isTaken}
+                          >
+                            {option.label}
+                            {isTaken ? ' (already exists)' : ''}
                           </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                <FieldError message={errors.sectionType?.message} />
-              </div>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
 
-              <div>
-                <Label
-                  className="mb-1.5 text-[11px] font-bold text-[#44546F]"
-                  htmlFor="section-key"
-                >
-                  Section Key <span className="text-[#C9372C]">*</span>
-                </Label>
-                <Input
-                  id="section-key"
-                  {...register('sectionKey')}
-                  aria-invalid={Boolean(errors.sectionKey)}
-                  className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
-                />
-                <FieldError message={errors.sectionKey?.message} />
-                <HelpText>Unique internal key, for example: hero-home.</HelpText>
-              </div>
+                  <input type="hidden" {...register('sectionType')} />
+                  <input type="hidden" {...register('sectionKey')} />
+                  <FieldError message={errors.sectionType?.message ?? errors.sectionKey?.message} />
+                  {sectionKey && sectionType && (
+                    <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
+                      <span className="rounded bg-[#EDF2F7] px-1.5 py-0.5 font-semibold text-[#526176]">
+                        Section Key: {sectionKey}
+                      </span>
+                      <span className="rounded bg-[#EDF2F7] px-1.5 py-0.5 font-semibold text-[#526176]">
+                        Section Type: {sectionType}
+                      </span>
+                    </div>
+                  )}
+                  <HelpText>
+                    Section Key and Section Type are derived automatically from your choice.
+                  </HelpText>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                      Section Type <span className="text-[#C9372C]">*</span>
+                    </Label>
+                    <Controller
+                      control={control}
+                      name="sectionType"
+                      render={({ field }) => (
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <SelectTrigger className="text-saat-ink h-10 w-full rounded-lg border-[#CAD2DE] bg-white text-[11px]">
+                            <SelectValue placeholder="Select type" />
+                          </SelectTrigger>
+                          <SelectContent align="start" alignItemWithTrigger={false}>
+                            {SECTION_TYPE_OPTIONS.map((option) => (
+                              <SelectItem key={option} value={option}>
+                                {option}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                    <FieldError message={errors.sectionType?.message} />
+                  </div>
+
+                  <div>
+                    <Label
+                      className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                      htmlFor="section-key"
+                    >
+                      Section Key <span className="text-[#C9372C]">*</span>
+                    </Label>
+                    <Input
+                      id="section-key"
+                      {...register('sectionKey')}
+                      aria-invalid={Boolean(errors.sectionKey)}
+                      className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                    />
+                    <FieldError message={errors.sectionKey?.message} />
+                    <HelpText>Unique internal key, for example: hero-home.</HelpText>
+                  </div>
+                </>
+              )}
 
               <div>
                 <Label
@@ -429,6 +527,12 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
 
                     <h3 className="text-saat-ink mb-3 text-xs font-bold">Call to Action</h3>
 
+                    {isCtaSection && (
+                      <p className="text-saat-muted mb-2 text-[10px] font-bold tracking-wide uppercase">
+                        Primary Button
+                      </p>
+                    )}
+
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <Label
@@ -469,27 +573,56 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
                       </div>
                     </div>
 
-                    <div className="my-4 h-px bg-[#EDF0F4]" />
+                    {isCtaSection ? (
+                      <>
+                        <div className="my-4 h-px bg-[#EDF0F4]" />
 
-                    <h3 className="text-saat-ink mb-3 text-xs font-bold">Structured Content</h3>
+                        <p className="text-saat-muted mb-2 text-[10px] font-bold tracking-wide uppercase">
+                          Secondary Button
+                        </p>
 
-                    <div>
-                      <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
-                        Additional Content
-                      </Label>
-                      <Controller
-                        control={control}
-                        name={`translations.${lang}.contentJson`}
-                        render={({ field }) => (
-                          <StructuredContentEditor
-                            sectionType={sectionType}
-                            value={field.value}
-                            onChange={field.onChange}
-                            error={errors.translations?.[lang]?.contentJson?.message}
+                        <Controller
+                          control={control}
+                          name={`translations.${lang}.contentJson`}
+                          render={({ field }) => (
+                            <StructuredContentEditor
+                              sectionType={sectionType}
+                              sectionKey={isWashProject ? sectionKey : undefined}
+                              slug={isWashProject ? slug : undefined}
+                              value={field.value}
+                              onChange={field.onChange}
+                              error={errors.translations?.[lang]?.contentJson?.message}
+                            />
+                          )}
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <div className="my-4 h-px bg-[#EDF0F4]" />
+
+                        <h3 className="text-saat-ink mb-3 text-xs font-bold">Structured Content</h3>
+
+                        <div>
+                          <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                            Additional Content
+                          </Label>
+                          <Controller
+                            control={control}
+                            name={`translations.${lang}.contentJson`}
+                            render={({ field }) => (
+                              <StructuredContentEditor
+                                sectionType={sectionType}
+                                sectionKey={isWashProject ? sectionKey : undefined}
+                                slug={isWashProject ? slug : undefined}
+                                value={field.value}
+                                onChange={field.onChange}
+                                error={errors.translations?.[lang]?.contentJson?.message}
+                              />
+                            )}
                           />
-                        )}
-                      />
-                    </div>
+                        </div>
+                      </>
+                    )}
                   </TabsContent>
                 ))}
               </Tabs>

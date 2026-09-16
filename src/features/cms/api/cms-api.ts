@@ -20,6 +20,7 @@ export async function fetchCmsSections(
     page?: number;
     limit?: number;
     status?: string;
+    pageKey?: string;
   },
 ): Promise<CmsSectionsApiResponse> {
   const response = await api.get<CmsSectionsApiResponse>('/admin/cms-sections', {
@@ -28,6 +29,7 @@ export async function fetchCmsSections(
       page: params.page ?? 1,
       limit: params.limit ?? 8,
       ...(params.status ? { status: params.status } : {}),
+      ...(params.pageKey ? { pageKey: params.pageKey } : {}),
     },
   });
 
