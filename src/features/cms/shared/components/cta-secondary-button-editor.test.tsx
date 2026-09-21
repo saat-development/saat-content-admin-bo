@@ -9,7 +9,7 @@ function renderCta(value: string, onChange: (value: string) => void) {
     <StructuredContentEditor
       sectionType="CTA"
       sectionKey="home-cta"
-      slug="water"
+      slug="wash"
       value={value}
       onChange={onChange}
     />,

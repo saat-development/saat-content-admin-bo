@@ -13,6 +13,7 @@ import {
   Tablet,
 } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -20,11 +21,15 @@ import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 import { cn } from '@/lib/utils';
 
 import { fetchCmsSectionById, updateCmsSectionStatus } from '../api/cms-api';
-import { isGuidedContactInfoSection } from '../guided-contact-info-sections';
-import { isGuidedContactOfficeSection } from '../guided-contact-office-sections';
+import { isGuidedContactInfoSection } from '../wash/guided-wash-contact-info-sections';
+import { isGuidedContactOfficeSection } from '../wash/guided-wash-contact-office-sections';
+import { isGuidedHeroSection } from '../wash/guided-wash-hero-sections';
+import { isGuidedWaterContactInfoSection } from '../water/guided-water-contact-info-sections';
+import { isGuidedWaterContactOfficeSection } from '../water/guided-water-contact-office-sections';
+import { isGuidedWaterHeroSection } from '../water/guided-water-hero-sections';
 import { PUBLIC_LINK_OPTIONS } from '../lib/public-link-options';
 import type { CmsSectionDetail, LanguageCode } from '../types';
-import { isSecondaryButtonPairIncomplete } from './cta-secondary-button-editor';
+import { isSecondaryButtonPairIncomplete } from '../shared/components/cta-secondary-button-editor';
 import { toast } from 'sonner';
 
 const CONTACT_PREVIEW_ICONS = { Phone, Mail, MapPin, Clock } as const;
@@ -91,6 +96,29 @@ function MediaImagePreview({ src, alt }: { src: string | null; alt: string }) {
       <circle cx="8.5" cy="8.5" r="1.5" />
       <path d="M21 15l-5-5L5 21" />
     </svg>
+  );
+}
+
+function getTitleHighlight(contentJson: Record<string, unknown> | null | undefined): string {
+  return typeof contentJson?.titleHighlight === 'string' ? contentJson.titleHighlight : '';
+}
+
+function TitleWithHighlight({
+  title,
+  titleHighlight,
+  accentColor,
+  emptyLabel,
+}: {
+  title: string | null;
+  titleHighlight: string;
+  accentColor: string;
+  emptyLabel: ReactNode;
+}) {
+  return (
+    <>
+      {title || (!titleHighlight && emptyLabel)}
+      {titleHighlight && <span style={{ color: accentColor }}> {titleHighlight}</span>}
+    </>
   );
 }
 
@@ -427,32 +455,39 @@ export function SectionTypePreview({
 
   const emptyLabel = <span className="text-[#98A2B3] italic">Not set</span>;
 
-  switch (sectionType) {
-    case 'Hero': {
+  switch (sectionType.toUpperCase()) {
+    case 'HERO': {
       const heroImageSrc =
         resolvePublicMediaUrl(firstValidHeroImageUrl(contentJson)) ?? mediaThumbSrc(primaryMedia);
 
-      const isHomeHero = sectionKey === 'home-hero';
-      const trustItems = isHomeHero
-        ? (() => {
-            const raw = contentJson?.trustItems;
-            return Array.isArray(raw) &&
-              raw.length > 0 &&
-              raw.every((item) => typeof item === 'string' && item.trim() !== '')
-              ? (raw as string[])
-              : [];
-          })()
-        : [];
+      const isHeroEditorSection = Boolean(
+        sectionKey && (isGuidedHeroSection(sectionKey) || isGuidedWaterHeroSection(sectionKey)),
+      );
+
+      const rawTrustItems = isHeroEditorSection ? contentJson?.trustItems : undefined;
+      const trustItems =
+        Array.isArray(rawTrustItems) &&
+        rawTrustItems.length > 0 &&
+        rawTrustItems.every((item) => typeof item === 'string' && item.trim() !== '')
+          ? (rawTrustItems as string[])
+          : [];
+
+      const rawStats =
+        isHeroEditorSection && Array.isArray(contentJson?.stats) ? contentJson!.stats : [];
+      const stats = rawStats.filter(
+        (item): item is Record<string, string> =>
+          item != null && typeof item === 'object' && !Array.isArray(item),
+      );
+
       const heroSecondaryButtonText =
-        isHomeHero && typeof contentJson?.secondaryButtonText === 'string'
+        isHeroEditorSection && typeof contentJson?.secondaryButtonText === 'string'
           ? contentJson.secondaryButtonText
           : '';
       const heroSecondaryButtonUrl =
-        isHomeHero && typeof contentJson?.secondaryButtonUrl === 'string'
+        isHeroEditorSection && typeof contentJson?.secondaryButtonUrl === 'string'
           ? contentJson.secondaryButtonUrl
           : '';
       const showHeroSecondaryButton =
-        isHomeHero &&
         heroSecondaryButtonText.trim() !== '' &&
         !isSecondaryButtonPairIncomplete(heroSecondaryButtonText, heroSecondaryButtonUrl);
 
@@ -502,6 +537,20 @@ export function SectionTypePreview({
                 ))}
               </div>
             )}
+            {stats.length > 0 && (
+              <div className="mt-5 grid grid-cols-3 gap-3">
+                {stats.map((stat, i) => (
+                  <div key={i}>
+                    <div className="text-[13px] font-extrabold text-[#173A52]">
+                      {typeof stat.title === 'string' && stat.title ? stat.title : `Stat ${i + 1}`}
+                    </div>
+                    <div className="text-[10px] font-medium text-[#3D5066]">
+                      {typeof stat.description === 'string' ? stat.description : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           <div className="flex h-[200px] w-full items-center justify-center overflow-hidden rounded-xl bg-white/60 text-[#98A2B3] md:h-[260px]">
             <MediaImagePreview src={heroImageSrc} alt={title || 'Hero image'} />
@@ -510,7 +559,7 @@ export function SectionTypePreview({
       );
     }
 
-    case 'About':
+    case 'ABOUT':
       return (
         <section
           className="flex min-h-[400px] flex-col items-center gap-8 bg-white px-6 py-10 md:grid md:px-[54px] md:py-[52px]"
@@ -541,7 +590,7 @@ export function SectionTypePreview({
         </section>
       );
 
-    case 'Introduction':
+    case 'INTRODUCTION':
       return (
         <section
           className="flex min-h-[380px] flex-col items-center gap-8 bg-gradient-to-br from-[#F8FAFC] via-[#F0F4FF] to-[#E8F0FE] px-6 py-10 md:grid md:px-[54px] md:py-[52px]"
@@ -577,7 +626,41 @@ export function SectionTypePreview({
         </section>
       );
 
-    case 'Cards': {
+    case 'CARDS': {
+      const rawProductIds = contentJson?.productIds;
+      if (Array.isArray(rawProductIds)) {
+        const productIds = rawProductIds.filter(
+          (id): id is string => typeof id === 'string' && id.trim() !== '',
+        );
+        return (
+          <section className="bg-[#F8FAFC] px-6 py-10 md:px-[54px] md:py-[52px]">
+            {badge}
+            <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
+              {title || emptyLabel}
+            </h2>
+            {subtitle && (
+              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
+            )}
+            <div className="mt-6 flex flex-wrap gap-2">
+              {productIds.length > 0 ? (
+                productIds.map((id, i) => (
+                  <span
+                    key={i}
+                    className="rounded-full border border-[#E3E8EE] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#344054]"
+                  >
+                    {id}
+                  </span>
+                ))
+              ) : (
+                <p className="text-[11px] text-[#98A2B3] italic">
+                  No product IDs in contentJson. Add a productIds array to populate.
+                </p>
+              )}
+            </div>
+          </section>
+        );
+      }
+
       const cardsKey = sectionKey === 'home-about' ? 'features' : 'items';
       const rawItems = Array.isArray(contentJson?.[cardsKey]) ? contentJson![cardsKey] : [];
       const items = rawItems.filter(
@@ -607,6 +690,51 @@ export function SectionTypePreview({
             ) : (
               <p className="col-span-full text-[11px] text-[#98A2B3] italic">
                 No cards in contentJson. Add {cardsKey} array to populate.
+              </p>
+            )}
+          </div>
+        </section>
+      );
+    }
+
+    case 'FEATURES': {
+      const rawItems = Array.isArray(contentJson?.items)
+        ? contentJson!.items
+        : Array.isArray(contentJson?.steps)
+          ? contentJson!.steps
+          : [];
+      const items = rawItems.filter(
+        (item): item is Record<string, string> =>
+          item != null && typeof item === 'object' && !Array.isArray(item),
+      );
+      return (
+        <section className="bg-[#F8FAFC] px-6 py-10 md:px-[54px] md:py-[52px]">
+          {badge}
+          <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
+            <TitleWithHighlight
+              title={title}
+              titleHighlight={getTitleHighlight(contentJson)}
+              accentColor={project.accent}
+              emptyLabel={emptyLabel}
+            />
+          </h2>
+          {subtitle && <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>}
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+            {items.length > 0 ? (
+              items.map((item, i) => (
+                <div key={i} className="rounded-xl border border-[#E3E8EE] bg-white p-5">
+                  <div className="mb-2 size-8 rounded-lg bg-[#EAF8F1]" />
+                  <div className="text-[12px] font-semibold text-[#344054]">
+                    {typeof item.title === 'string' && item.title ? item.title : `Item ${i + 1}`}
+                  </div>
+                  <div className="mt-1 text-[10px] leading-[1.5] text-[#7B8797]">
+                    {typeof item.description === 'string' ? item.description : ''}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="col-span-full text-[11px] text-[#98A2B3] italic">
+                No items in contentJson. Add an items or steps array to populate.
               </p>
             )}
           </div>
@@ -651,8 +779,11 @@ export function SectionTypePreview({
       );
     }
 
-    case 'Contact': {
-      if (sectionKey && isGuidedContactInfoSection(sectionKey)) {
+    case 'CONTACT': {
+      if (
+        sectionKey &&
+        (isGuidedContactInfoSection(sectionKey) || isGuidedWaterContactInfoSection(sectionKey))
+      ) {
         const rawItems = Array.isArray(contentJson?.items) ? contentJson!.items : [];
         const items = rawItems.filter(
           (item): item is Record<string, unknown> =>
@@ -706,7 +837,10 @@ export function SectionTypePreview({
         );
       }
 
-      if (sectionKey && isGuidedContactOfficeSection(sectionKey)) {
+      if (
+        sectionKey &&
+        (isGuidedContactOfficeSection(sectionKey) || isGuidedWaterContactOfficeSection(sectionKey))
+      ) {
         const rawDetails = Array.isArray(contentJson?.details) ? contentJson!.details : [];
         const details = rawDetails.filter(
           (detail): detail is Record<string, unknown> =>
@@ -836,6 +970,332 @@ export function SectionTypePreview({
       );
     }
 
+    case 'STATS': {
+      // IMPACT_STATS (ImpactStatsEditor) is currently the only STATS
+      // section: {titleHighlight, coverageText, closingText, stats:[...]}.
+      const rawStats = Array.isArray(contentJson?.stats) ? contentJson!.stats : [];
+      const stats = rawStats.filter(
+        (item): item is Record<string, string> =>
+          item != null && typeof item === 'object' && !Array.isArray(item),
+      );
+      const coverageText =
+        typeof contentJson?.coverageText === 'string' ? contentJson.coverageText : '';
+      const closingText =
+        typeof contentJson?.closingText === 'string' ? contentJson.closingText : '';
+
+      return (
+        <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
+          {badge}
+          <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
+            <TitleWithHighlight
+              title={title}
+              titleHighlight={getTitleHighlight(contentJson)}
+              accentColor={project.accent}
+              emptyLabel={emptyLabel}
+            />
+          </h2>
+          {subtitle && <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>}
+          {coverageText && (
+            <p className="mt-3 max-w-[560px] text-[12px] leading-[1.7] text-[#5D6B82]">
+              {coverageText}
+            </p>
+          )}
+          <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3">
+            {stats.length > 0 ? (
+              stats.map((stat, i) => (
+                <div
+                  key={i}
+                  className="rounded-xl border border-[#E3E8EE] bg-[#FBFCFD] p-4 text-center"
+                >
+                  <div className="text-[20px] font-extrabold text-[#173A52]">
+                    {typeof stat.value === 'string' && stat.value ? stat.value : `Stat ${i + 1}`}
+                  </div>
+                  <div className="mt-1 text-[11px] font-semibold text-[#344054]">
+                    {typeof stat.label === 'string' ? stat.label : ''}
+                  </div>
+                  <div className="mt-1 text-[10px] leading-[1.5] text-[#7B8797]">
+                    {typeof stat.description === 'string' ? stat.description : ''}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="col-span-full text-[11px] text-[#98A2B3] italic">
+                No stats in contentJson. Add a stats array to populate.
+              </p>
+            )}
+          </div>
+          {closingText && (
+            <p className="mt-4 max-w-[560px] text-[12px] leading-[1.7] text-[#5D6B82]">
+              {closingText}
+            </p>
+          )}
+        </section>
+      );
+    }
+
+    case 'CUSTOM': {
+      if (Array.isArray(contentJson?.checklistItems)) {
+        // AboutPreviewEditor: HOME_ABOUT_PREVIEW, ABOUT_PURPOSE.
+        const checklistItems = contentJson!.checklistItems.filter(
+          (item): item is string => typeof item === 'string' && item.trim() !== '',
+        );
+        return (
+          <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
+            {badge}
+            <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
+              {title || emptyLabel}
+            </h2>
+            {subtitle && (
+              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
+            )}
+            {description && (
+              <p className="mt-3 max-w-[560px] text-[12px] leading-[1.7] text-[#5D6B82]">
+                {description}
+              </p>
+            )}
+            <ul className="mt-4 space-y-1.5">
+              {checklistItems.length > 0 ? (
+                checklistItems.map((item, i) => (
+                  <li key={i} className="flex items-start gap-2 text-[12px] text-[#344054]">
+                    <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#0052CC]" />
+                    {item}
+                  </li>
+                ))
+              ) : (
+                <p className="text-[11px] text-[#98A2B3] italic">
+                  No checklist items in contentJson. Add a checklistItems array to populate.
+                </p>
+              )}
+            </ul>
+          </section>
+        );
+      }
+
+      if (typeof contentJson?.mission === 'string' || typeof contentJson?.vision === 'string') {
+        // MissionVisionEditor: ABOUT_MISSION_VISION.
+        const mission = typeof contentJson?.mission === 'string' ? contentJson.mission : '';
+        const vision = typeof contentJson?.vision === 'string' ? contentJson.vision : '';
+        return (
+          <section className="grid grid-cols-1 gap-6 bg-white px-6 py-10 md:grid-cols-2 md:px-[54px] md:py-[52px]">
+            {badge}
+            <div className="md:col-span-2">
+              <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
+                {title || emptyLabel}
+              </h2>
+            </div>
+            <div className="rounded-xl border border-[#E3E8EE] bg-[#FBFCFD] p-5">
+              <div className="text-[11px] font-bold text-[#344054]">Mission</div>
+              <p className="mt-1.5 text-[12px] leading-[1.6] text-[#5D6B82]">
+                {mission || <span className="text-[#98A2B3] italic">Not set</span>}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#E3E8EE] bg-[#FBFCFD] p-5">
+              <div className="text-[11px] font-bold text-[#344054]">Vision</div>
+              <p className="mt-1.5 text-[12px] leading-[1.6] text-[#5D6B82]">
+                {vision || <span className="text-[#98A2B3] italic">Not set</span>}
+              </p>
+            </div>
+          </section>
+        );
+      }
+
+      if (Array.isArray(contentJson?.testimonials)) {
+        // TestimonialsEditor: TESTIMONIALS.
+        const testimonials = contentJson!.testimonials.filter(
+          (item): item is Record<string, string> =>
+            item != null && typeof item === 'object' && !Array.isArray(item),
+        );
+        return (
+          <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
+            {badge}
+            <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
+              <TitleWithHighlight
+                title={title}
+                titleHighlight={getTitleHighlight(contentJson)}
+                accentColor={project.accent}
+                emptyLabel={emptyLabel}
+              />
+            </h2>
+            {subtitle && (
+              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
+            )}
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {testimonials.length > 0 ? (
+                testimonials.map((item, i) => (
+                  <div key={i} className="rounded-xl border border-[#E3E8EE] bg-[#FBFCFD] p-4">
+                    <p className="text-[11px] leading-[1.6] text-[#344054] italic">
+                      &ldquo;{typeof item.message === 'string' ? item.message : ''}&rdquo;
+                    </p>
+                    <div className="mt-2 text-[10px] font-semibold text-[#173A52]">
+                      {typeof item.name === 'string' && item.name ? item.name : `Person ${i + 1}`}
+                    </div>
+                    <div className="text-[9px] text-[#7B8797]">
+                      {typeof item.role === 'string' ? item.role : ''}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-[11px] text-[#98A2B3] italic">
+                  No testimonials in contentJson. Add a testimonials array to populate.
+                </p>
+              )}
+            </div>
+          </section>
+        );
+      }
+
+      if (
+        Array.isArray(contentJson?.supportedBy) ||
+        Array.isArray(contentJson?.strategicPartners)
+      ) {
+        // PartnersEditor: PARTNERS_LOGOS, ABOUT_PARTNER.
+        const groups: { label: string; partners: Record<string, string>[] }[] = [
+          {
+            label: 'Supported By',
+            partners: Array.isArray(contentJson?.supportedBy)
+              ? contentJson!.supportedBy.filter(
+                  (item): item is Record<string, string> =>
+                    item != null && typeof item === 'object' && !Array.isArray(item),
+                )
+              : [],
+          },
+          {
+            label: 'Strategic Partners',
+            partners: Array.isArray(contentJson?.strategicPartners)
+              ? contentJson!.strategicPartners.filter(
+                  (item): item is Record<string, string> =>
+                    item != null && typeof item === 'object' && !Array.isArray(item),
+                )
+              : [],
+          },
+        ];
+        const partnersClosingText =
+          typeof contentJson?.closingText === 'string' ? contentJson.closingText : '';
+
+        return (
+          <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
+            {badge}
+            <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
+              <TitleWithHighlight
+                title={title}
+                titleHighlight={getTitleHighlight(contentJson)}
+                accentColor={project.accent}
+                emptyLabel={emptyLabel}
+              />
+            </h2>
+            {groups.map((group) => (
+              <div key={group.label} className="mt-5">
+                <h3 className="text-[11px] font-bold text-[#344054]">{group.label}</h3>
+                <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {group.partners.length > 0 ? (
+                    group.partners.map((partner, i) => {
+                      const logoUrl = typeof partner.logoUrl === 'string' ? partner.logoUrl : '';
+                      return (
+                        <div
+                          key={i}
+                          className="rounded-lg border border-[#E3E8EE] bg-[#FBFCFD] p-3 text-center"
+                        >
+                          <div className="mx-auto mb-2 flex h-10 w-full items-center justify-center overflow-hidden rounded bg-white text-[#98A2B3]">
+                            <MediaImagePreview
+                              src={resolvePublicMediaUrl(logoUrl)}
+                              alt={
+                                typeof partner.name === 'string' && partner.name
+                                  ? `${partner.name} logo`
+                                  : `Partner ${i + 1} logo`
+                              }
+                            />
+                          </div>
+                          <div className="text-[10px] font-semibold text-[#344054]">
+                            {typeof partner.name === 'string' && partner.name
+                              ? partner.name
+                              : `Partner ${i + 1}`}
+                          </div>
+                          {typeof partner.description === 'string' && partner.description && (
+                            <div className="mt-0.5 text-[9px] leading-[1.4] text-[#7B8797]">
+                              {partner.description}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <p className="col-span-full text-[10px] text-[#98A2B3] italic">
+                      No {group.label.toLowerCase()} yet.
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))}
+            {partnersClosingText && (
+              <p className="mt-5 max-w-[560px] text-[12px] leading-[1.7] text-[#5D6B82]">
+                {partnersClosingText}
+              </p>
+            )}
+          </section>
+        );
+      }
+
+      if (Array.isArray(contentJson?.images)) {
+        // GalleryEditor: ABOUT_GALLERY.
+        const images = contentJson!.images.filter(
+          (item): item is string => typeof item === 'string' && item.trim() !== '',
+        );
+        return (
+          <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
+            {badge}
+            <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
+              {title || emptyLabel}
+            </h2>
+            <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {images.length > 0 ? (
+                images.map((src, i) => (
+                  <div key={i} className="aspect-square overflow-hidden rounded-lg bg-[#F2F4F7]">
+                    <MediaImagePreview
+                      src={resolvePublicMediaUrl(src)}
+                      alt={`Gallery image ${i + 1}`}
+                    />
+                  </div>
+                ))
+              ) : (
+                <p className="col-span-full text-[11px] text-[#98A2B3] italic">
+                  No images in contentJson. Add an images array to populate.
+                </p>
+              )}
+            </div>
+          </section>
+        );
+      }
+
+      return (
+        <section className="flex min-h-[300px] flex-col items-center justify-center gap-3 bg-white px-6 py-10 text-center md:px-[54px] md:py-[52px]">
+          {badge}
+          <h2 className="mt-4 text-[24px] leading-[1.15] tracking-tight text-[#173A52] md:text-[32px]">
+            <TitleWithHighlight
+              title={title}
+              titleHighlight={getTitleHighlight(contentJson)}
+              accentColor={project.accent}
+              emptyLabel={emptyLabel}
+            />
+          </h2>
+          {subtitle && (
+            <p className="mt-2 max-w-[500px] text-[13px] font-medium text-[#3D5066] md:text-[14px]">
+              {subtitle}
+            </p>
+          )}
+          {description && (
+            <p className="mt-3 max-w-[500px] text-[12px] leading-[1.7] text-[#5D6B82] md:text-[13px]">
+              {description}
+            </p>
+          )}
+          {buttonText && (
+            <span className="mt-4 inline-block rounded-lg bg-[#0052CC] px-4 py-2.5 text-[10px] font-bold text-white">
+              {buttonText}
+            </span>
+          )}
+        </section>
+      );
+    }
+
     case 'CTA': {
       const secondaryButtonText =
         typeof contentJson?.secondaryButtonText === 'string' ? contentJson.secondaryButtonText : '';
@@ -849,7 +1309,12 @@ export function SectionTypePreview({
           <div className="max-w-[600px]">
             {badge}
             <h2 className="mt-4 text-[24px] leading-[1.15] font-bold text-white md:text-[34px]">
-              {title || emptyLabel}
+              <TitleWithHighlight
+                title={title}
+                titleHighlight={getTitleHighlight(contentJson)}
+                accentColor="#B3D4FF"
+                emptyLabel={emptyLabel}
+              />
             </h2>
             {subtitle && (
               <p className="mt-2 text-[13px] text-[#B3D4FF] md:text-[14px]">{subtitle}</p>

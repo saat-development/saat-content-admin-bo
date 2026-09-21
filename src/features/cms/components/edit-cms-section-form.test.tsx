@@ -263,6 +263,106 @@ describe('EditCmsSectionForm', () => {
     });
   });
 
+  describe('WATER guided validation on Edit (fix: incomplete guided content could be saved)', () => {
+    it('blocks Save Changes for CONTACT_INFO with an incomplete item', async () => {
+      const user = userEvent.setup();
+      fetchCmsSectionByIdMock.mockResolvedValue({
+        ...baseSection,
+        project: 'WATER',
+        pageKey: 'Contact',
+        sectionKey: 'CONTACT_INFO',
+        sectionType: 'CONTACT',
+        translations: [
+          {
+            ...baseSection.translations![0],
+            contentJson: {
+              items: [{ icon: 'Phone', title: 'Call Us', value: '', description: '' }],
+            },
+          },
+        ],
+      });
+      renderForm('water');
+
+      await screen.findByDisplayValue('Existing Title');
+
+      const [saveButton] = screen.getAllByRole('button', { name: /save changes/i });
+      await user.click(saveButton);
+
+      expect(
+        await screen.findByText('Each contact item needs a title, value, and description.'),
+      ).toBeInTheDocument();
+      expect(updateCmsSectionMock).not.toHaveBeenCalled();
+    });
+
+    it('allows Save Changes for CONTACT_INFO once the item is complete', async () => {
+      const user = userEvent.setup();
+      fetchCmsSectionByIdMock.mockResolvedValue({
+        ...baseSection,
+        project: 'WATER',
+        pageKey: 'Contact',
+        sectionKey: 'CONTACT_INFO',
+        sectionType: 'CONTACT',
+        translations: [
+          {
+            ...baseSection.translations![0],
+            contentJson: {
+              items: [
+                {
+                  icon: 'Phone',
+                  title: 'Call Us',
+                  value: '+855 12 345 678',
+                  description: 'Mon-Sat, 8am-6pm',
+                },
+              ],
+            },
+          },
+        ],
+      });
+      renderForm('water');
+
+      await screen.findByDisplayValue('Existing Title');
+
+      const [saveButton] = screen.getAllByRole('button', { name: /save changes/i });
+      await user.click(saveButton);
+
+      await waitFor(() => {
+        expect(updateCmsSectionMock).toHaveBeenCalled();
+      });
+      expect(
+        screen.queryByText('Each contact item needs a title, value, and description.'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('blocks Save Changes for a half-filled primary Button Text/URL pair on any WATER section', async () => {
+      const user = userEvent.setup();
+      fetchCmsSectionByIdMock.mockResolvedValue({
+        ...baseSection,
+        project: 'WATER',
+        pageKey: 'Contact',
+        sectionKey: 'CONTACT_HERO',
+        sectionType: 'HERO',
+        translations: [
+          {
+            ...baseSection.translations![0],
+            buttonText: 'Chat With Us',
+            buttonUrl: null,
+          },
+        ],
+      });
+      renderForm('water');
+
+      await screen.findByDisplayValue('Existing Title');
+
+      const [saveButton] = screen.getAllByRole('button', { name: /save changes/i });
+      await user.click(saveButton);
+
+      expect(
+        await screen.findByText('Button needs both text and a URL, or leave both blank.'),
+      ).toBeInTheDocument();
+      expect(updateCmsSectionMock).not.toHaveBeenCalled();
+    });
+  });
+
   describe('standard-card item completeness validation on Edit', () => {
     it('blocks Save Changes for home-benefits with a blank-title card', async () => {
       const user = userEvent.setup();

@@ -6,18 +6,44 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { ProjectSlug } from '@/lib/projects';
 
-import { isGuidedContactInfoSection } from '../guided-contact-info-sections';
-import { isGuidedContactOfficeSection } from '../guided-contact-office-sections';
-import { isGuidedCtaSection } from '../guided-cta-sections';
-import { isGuidedFaqSection } from '../guided-faq-sections';
-import { isGuidedHeroSection } from '../guided-hero-sections';
-import { getStandardCardSectionConfig } from '../standard-card-sections';
-import { isTextOnlySection } from '../text-only-sections';
+import { isGuidedAboutPreviewSection } from '../../water/guided-water-about-preview-sections';
+import { isGuidedWaterGallerySection } from '../../water/guided-water-gallery-sections';
+import { isGuidedWaterMissionVisionSection } from '../../water/guided-water-mission-vision-sections';
+import { isGuidedFeaturedProductsSection } from '../../water/guided-water-featured-products-sections';
+import { isGuidedHowItWorksSection } from '../../water/guided-water-how-it-works-sections';
+import { isGuidedImpactStatsSection } from '../../water/guided-water-impact-stats-sections';
+import { isGuidedTestimonialsSection } from '../../water/guided-water-testimonials-sections';
+import { isGuidedPartnersSection } from '../../water/guided-water-partners-sections';
+import { isGuidedVendingLocatorSection } from '../../water/guided-water-vending-locator-sections';
+import { isGuidedHomeCtaSection } from '../../water/guided-water-home-cta-sections';
+import { isGuidedWaterHeroSection } from '../../water/guided-water-hero-sections';
+import { isGuidedContactInfoSection } from '../../wash/guided-wash-contact-info-sections';
+import { isGuidedContactOfficeSection } from '../../wash/guided-wash-contact-office-sections';
+import { isGuidedCtaSection } from '../../wash/guided-wash-cta-sections';
+import { isGuidedFaqSection } from '../../wash/guided-wash-faq-sections';
+import { isGuidedHeroSection } from '../../wash/guided-wash-hero-sections';
+import { isGuidedWaterContactInfoSection } from '../../water/guided-water-contact-info-sections';
+import { isGuidedWaterContactOfficeSection } from '../../water/guided-water-contact-office-sections';
+import { getStandardCardSectionConfig } from '../../wash/wash-standard-card-sections';
+import { isTextOnlySection } from '../../wash/text-only-sections';
+import { getWaterStandardCardSectionConfig } from '../../water/water-standard-card-sections';
+import { isWaterTextOnlySection } from '../../water/text-only-sections';
+import { AboutPreviewEditor } from '../../water/components/about-preview-editor';
+import { GalleryEditor } from '../../water/components/gallery-editor';
+import { MissionVisionEditor } from '../../water/components/mission-vision-editor';
+import { FeaturedProductsEditor } from '../../water/components/featured-products-editor';
+import { HowItWorksEditor } from '../../water/components/how-it-works-editor';
+import { ImpactStatsEditor } from '../../water/components/impact-stats-editor';
+import { TestimonialsEditor } from '../../water/components/testimonials-editor';
+import { PartnersEditor } from '../../water/components/partners-editor';
+import { VendingLocatorEditor } from '../../water/components/vending-locator-editor';
+import { HomeCtaEditor } from '../../water/components/home-cta-editor';
+import { WaterHeroEditor } from '../../water/components/water-hero-editor';
 import { ContactInfoEditor } from './contact-info-editor';
 import { ContactOfficeEditor } from './contact-office-editor';
 import { CtaSecondaryButtonEditor } from './cta-secondary-button-editor';
-import { FaqEditor } from './faq-editor';
-import { HeroEditor } from './hero-editor';
+import { FaqEditor } from '../../wash/components/faq-editor';
+import { HeroEditor } from '../../wash/components/hero-editor';
 import { StandardCardsEditor } from './standard-cards-editor';
 
 type FieldConfig = { key: string; label: string; placeholder: string; multiline: boolean };
@@ -125,7 +151,14 @@ export function StructuredContentEditor({
   onChange: (value: string) => void;
   error?: string;
 }) {
-  if (sectionKey && isTextOnlySection(sectionKey)) {
+  const isWashProject = slug === 'wash';
+  const isWaterProject = slug === 'water';
+
+  if (
+    sectionKey &&
+    ((isWashProject && isTextOnlySection(sectionKey)) ||
+      (isWaterProject && isWaterTextOnlySection(sectionKey)))
+  ) {
     return (
       <p className="text-saat-muted text-[10px] leading-snug italic">
         This section doesn&apos;t use Additional Content — the fields above are all it needs.
@@ -133,13 +166,17 @@ export function StructuredContentEditor({
     );
   }
 
-  const standardCardConfig = sectionKey ? getStandardCardSectionConfig(sectionKey) : undefined;
-  if (standardCardConfig) {
+  const standardCardConfig =
+    sectionKey && isWashProject ? getStandardCardSectionConfig(sectionKey) : undefined;
+  const waterStandardCardConfig =
+    sectionKey && isWaterProject ? getWaterStandardCardSectionConfig(sectionKey) : undefined;
+  const resolvedStandardCardConfig = standardCardConfig ?? waterStandardCardConfig;
+  if (resolvedStandardCardConfig) {
     return (
       <StandardCardsEditor
-        itemLabel={standardCardConfig.itemLabel}
-        jsonKey={standardCardConfig.jsonKey}
-        minItems={standardCardConfig.minItems}
+        itemLabel={resolvedStandardCardConfig.itemLabel}
+        jsonKey={resolvedStandardCardConfig.jsonKey}
+        minItems={resolvedStandardCardConfig.minItems}
         value={value}
         onChange={onChange}
         error={error}
@@ -147,23 +184,75 @@ export function StructuredContentEditor({
     );
   }
 
-  if (sectionKey && isGuidedFaqSection(sectionKey)) {
+  if (sectionKey && isWashProject && isGuidedFaqSection(sectionKey)) {
     return <FaqEditor value={value} onChange={onChange} error={error} />;
   }
 
-  if (sectionKey && slug && isGuidedCtaSection(sectionKey)) {
+  if (sectionKey && isWashProject && isGuidedCtaSection(sectionKey)) {
     return <CtaSecondaryButtonEditor slug={slug} value={value} onChange={onChange} error={error} />;
   }
 
-  if (sectionKey && slug && isGuidedHeroSection(sectionKey)) {
+  if (sectionKey && isWashProject && isGuidedHeroSection(sectionKey)) {
     return <HeroEditor slug={slug} value={value} onChange={onChange} error={error} />;
   }
 
-  if (sectionKey && isGuidedContactInfoSection(sectionKey)) {
+  if (sectionKey && isWashProject && isGuidedContactInfoSection(sectionKey)) {
     return <ContactInfoEditor value={value} onChange={onChange} error={error} />;
   }
 
-  if (sectionKey && isGuidedContactOfficeSection(sectionKey)) {
+  if (sectionKey && isWashProject && isGuidedContactOfficeSection(sectionKey)) {
+    return <ContactOfficeEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedAboutPreviewSection(sectionKey)) {
+    return <AboutPreviewEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedWaterMissionVisionSection(sectionKey)) {
+    return <MissionVisionEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedWaterGallerySection(sectionKey)) {
+    return <GalleryEditor slug={slug} value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedFeaturedProductsSection(sectionKey)) {
+    return <FeaturedProductsEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedHowItWorksSection(sectionKey)) {
+    return <HowItWorksEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedWaterHeroSection(sectionKey)) {
+    return <WaterHeroEditor slug={slug} value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedImpactStatsSection(sectionKey)) {
+    return <ImpactStatsEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedTestimonialsSection(sectionKey)) {
+    return <TestimonialsEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedPartnersSection(sectionKey)) {
+    return <PartnersEditor slug={slug} value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedVendingLocatorSection(sectionKey)) {
+    return <VendingLocatorEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedHomeCtaSection(sectionKey)) {
+    return <HomeCtaEditor slug={slug} value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedWaterContactInfoSection(sectionKey)) {
+    return <ContactInfoEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedWaterContactOfficeSection(sectionKey)) {
     return <ContactOfficeEditor value={value} onChange={onChange} error={error} />;
   }
 

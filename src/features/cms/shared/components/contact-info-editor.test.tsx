@@ -9,6 +9,7 @@ function renderContactInfo(value: string, onChange: (value: string) => void) {
     <StructuredContentEditor
       sectionType="Contact"
       sectionKey="contact-info"
+      slug="wash"
       value={value}
       onChange={onChange}
     />,

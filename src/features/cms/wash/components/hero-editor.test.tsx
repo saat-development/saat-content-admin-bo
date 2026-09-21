@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MediaAsset, MediaListApiResponse } from '@/features/media/types';
 
-import { StructuredContentEditor } from './structured-content-editor';
+import { StructuredContentEditor } from '../../shared/components/structured-content-editor';
 
 const { fetchMediaListMock } = vi.hoisted(() => ({
   fetchMediaListMock: vi.fn(),

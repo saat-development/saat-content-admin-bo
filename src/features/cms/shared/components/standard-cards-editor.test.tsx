@@ -57,6 +57,7 @@ function renderFor(sectionKey: string, value: string, onChange: (value: string) 
     <StructuredContentEditor
       sectionType="Cards"
       sectionKey={sectionKey}
+      slug="wash"
       value={value}
       onChange={onChange}
     />,

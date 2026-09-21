@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/select';
 import type { ProjectSlug } from '@/lib/projects';
 
-import { CUSTOM_LINK_VALUE, PUBLIC_LINK_OPTIONS } from '../lib/public-link-options';
+import { CUSTOM_LINK_VALUE, PUBLIC_LINK_OPTIONS } from '../../lib/public-link-options';
 
 export function ButtonLinkField({
   id,

@@ -33,11 +33,16 @@ import {
   type CmsTranslationFormValues,
   type CreateCmsSectionFormValues,
 } from '../schemas/create-cms-section-schema';
-import { isGuidedCtaSection } from '../guided-cta-sections';
+import { isGuidedCtaSection } from '../wash/guided-wash-cta-sections';
 import type { LanguageCode, CmsSectionTranslationInput } from '../types';
-import { getWashSectionsForPage, isWashPageKey, WASH_PAGE_OPTIONS } from '../wash-sections';
-import { ButtonLinkField } from './button-link-field';
-import { StructuredContentEditor } from './structured-content-editor';
+import { getWashSectionsForPage, isWashPageKey, WASH_PAGE_OPTIONS } from '../wash/wash-sections';
+import {
+  getWaterSectionsForPage,
+  isWaterPageKey,
+  WATER_PAGE_OPTIONS,
+} from '../water/water-sections';
+import { ButtonLinkField } from '../shared/components/button-link-field';
+import { StructuredContentEditor } from '../shared/components/structured-content-editor';
 
 const GENERIC_PAGE_OPTIONS: Record<string, string> = {
   Home: 'Home',
@@ -94,7 +99,12 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
   const router = useRouter();
   const project = PROJECTS[slug];
   const isWashProject = slug === 'wash';
-  const pageOptions = isWashProject ? WASH_PAGE_OPTIONS : GENERIC_PAGE_OPTIONS;
+  const isWaterProject = slug === 'water';
+  const pageOptions = isWashProject
+    ? WASH_PAGE_OPTIONS
+    : isWaterProject
+      ? WATER_PAGE_OPTIONS
+      : GENERIC_PAGE_OPTIONS;
   const [serverError, setServerError] = useState<string | null>(null);
   const [visible, setVisible] = useState(false);
   const [primaryMedia, setPrimaryMedia] = useState<MediaAsset | null>(null);
@@ -107,7 +117,7 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<CreateCmsSectionFormValues>({
-    resolver: zodResolver(createCmsSectionSchema(isWashProject)),
+    resolver: zodResolver(createCmsSectionSchema(isWashProject, isWaterProject)),
     defaultValues: {
       page: 'Home',
       sectionType: '',
@@ -125,15 +135,19 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
   const sectionKey = useWatch({ control, name: 'sectionKey' });
   const isCtaSection = isWashProject && isGuidedCtaSection(sectionKey);
 
-  const sectionOptions = useMemo(
-    () => (isWashProject ? getWashSectionsForPage(page) : []),
-    [isWashProject, page],
-  );
+  const sectionOptions = useMemo(() => {
+    if (isWashProject) return getWashSectionsForPage(page);
+    if (isWaterProject) return getWaterSectionsForPage(page);
+    return [];
+  }, [isWashProject, isWaterProject, page]);
+  const hasGuidedSections = sectionOptions.length > 0;
 
   const { data: existingSectionsForPage } = useQuery({
     queryKey: ['cms-sections-for-page', project.code, page],
     queryFn: () => fetchCmsSections(project.code, { pageKey: page, limit: 100 }),
-    enabled: isWashProject && isWashPageKey(page),
+    enabled:
+      hasGuidedSections &&
+      ((isWashProject && isWashPageKey(page)) || (isWaterProject && isWaterPageKey(page))),
   });
   const existingSectionKeys = useMemo(
     () => new Set((existingSectionsForPage?.data ?? []).map((s) => s.sectionKey)),
@@ -141,14 +155,14 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
   );
 
   useEffect(() => {
-    if (!isWashProject) return;
+    if (!hasGuidedSections) return;
     if (sectionKey && !sectionOptions.some((s) => s.sectionKey === sectionKey)) {
       setValue('sectionKey', '');
       setValue('sectionType', '');
     }
     // Only re-run when the available options for the page change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isWashProject, sectionOptions]);
+  }, [hasGuidedSections, sectionOptions]);
 
   function handleSectionSelect(nextSectionKey: string | null) {
     const definition = sectionOptions.find((s) => s.sectionKey === nextSectionKey);
@@ -333,7 +347,7 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
                 <FieldError message={errors.page?.message} />
               </div>
 
-              {isWashProject ? (
+              {hasGuidedSections ? (
                 <div className="sm:col-span-2">
                   <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
                     Section <span className="text-[#C9372C]">*</span>
@@ -587,8 +601,8 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
                           render={({ field }) => (
                             <StructuredContentEditor
                               sectionType={sectionType}
-                              sectionKey={isWashProject ? sectionKey : undefined}
-                              slug={isWashProject ? slug : undefined}
+                              sectionKey={sectionKey}
+                              slug={slug}
                               value={field.value}
                               onChange={field.onChange}
                               error={errors.translations?.[lang]?.contentJson?.message}
@@ -612,8 +626,8 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
                             render={({ field }) => (
                               <StructuredContentEditor
                                 sectionType={sectionType}
-                                sectionKey={isWashProject ? sectionKey : undefined}
-                                slug={isWashProject ? slug : undefined}
+                                sectionKey={sectionKey}
+                                slug={slug}
                                 value={field.value}
                                 onChange={field.onChange}
                                 error={errors.translations?.[lang]?.contentJson?.message}

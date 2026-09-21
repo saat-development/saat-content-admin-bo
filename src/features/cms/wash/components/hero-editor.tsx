@@ -5,9 +5,9 @@ import type { ProjectSlug } from '@/lib/projects';
 import {
   isSecondaryButtonPairIncomplete,
   SecondaryButtonFields,
-} from './cta-secondary-button-editor';
-import { ImageListEditor } from './image-list-editor';
-import { StringListEditor } from './string-list-editor';
+} from '../../shared/components/cta-secondary-button-editor';
+import { ImageListEditor } from '../../shared/components/image-list-editor';
+import { StringListEditor } from '../../shared/components/string-list-editor';
 
 export type HeroFields = {
   images: string[];

@@ -2,13 +2,14 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { StructuredContentEditor } from './structured-content-editor';
+import { StructuredContentEditor } from '../../shared/components/structured-content-editor';
 
 function renderFaq(value: string, onChange: (value: string) => void) {
   return render(
     <StructuredContentEditor
       sectionType="FAQ"
       sectionKey="home-faq"
+      slug="wash"
       value={value}
       onChange={onChange}
     />,

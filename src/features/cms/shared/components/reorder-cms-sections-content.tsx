@@ -2,15 +2,15 @@
 
 import { Check, ChevronDown, ChevronUp, GripVertical } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 import { cn } from '@/lib/utils';
 
-import { fetchCmsSections, reorderCmsSections } from '../api/cms-api';
-import type { CmsSection, CmsSectionStatus } from '../types';
+import { useAllCmsSections, useReorderCmsSections } from '../../hooks/use-cms-sections';
+import type { CmsSection, CmsSectionStatus } from '../../types';
 
 const STATUS_STYLES: Record<CmsSectionStatus, string> = {
   PUBLISHED: 'bg-[#EAF8F1] text-[#16865C]',
@@ -35,44 +35,24 @@ function StatusPill({ status }: { status: CmsSectionStatus }) {
 
 export function ReorderCmsSectionsContent({ slug }: { slug: ProjectSlug }) {
   const project = PROJECTS[slug];
-  const [allSections, setAllSections] = useState<CmsSection[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedPage, setSelectedPage] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [draftOrders, setDraftOrders] = useState<Record<string, string[]>>({});
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        setLoading(true);
-        setLoadError(null);
-        const pageSize = 100;
-        let page = 1;
-        let totalPages = 1;
-        const accumulated: CmsSection[] = [];
-        while (page <= totalPages) {
-          const res = await fetchCmsSections(project.code, { page, limit: pageSize });
-          if (cancelled) return;
-          accumulated.push(...res.data);
-          totalPages = res.meta.totalPages;
-          page += 1;
-        }
-        setAllSections(accumulated);
-      } catch (err: unknown) {
-        if (!cancelled)
-          setLoadError(err instanceof Error ? err.message : 'Failed to load sections.');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [project.code]);
+  const {
+    data: allSections = [],
+    isLoading: loading,
+    isError,
+    error: loadErrorObj,
+  } = useAllCmsSections(project.code);
+  const loadError = isError
+    ? loadErrorObj instanceof Error
+      ? loadErrorObj.message
+      : 'Failed to load sections.'
+    : null;
+
+  const reorderMutation = useReorderCmsSections(project.code);
+  const saving = reorderMutation.isPending;
 
   const pageKeys = useMemo(
     () => [...new Set(allSections.map((s) => s.pageKey))].sort(),
@@ -140,25 +120,16 @@ export function ReorderCmsSectionsContent({ slug }: { slug: ProjectSlug }) {
     if (!isDirty || saving) return;
     const savedPage = pageKey;
     const submittedIds = ordered.map((s) => s.id);
-    setSaving(true);
     try {
-      await reorderCmsSections({
+      await reorderMutation.mutateAsync({
         project: project.code,
         pageKey: savedPage,
         items: submittedIds.map((id, index) => ({ id, displayOrder: index })),
       });
       toast.success('Section order saved');
-      setAllSections((prev) =>
-        prev.map((s) => {
-          const idx = submittedIds.indexOf(s.id);
-          return idx >= 0 ? { ...s, displayOrder: idx } : s;
-        }),
-      );
       clearDraftForPage(savedPage, submittedIds);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save order.');
-    } finally {
-      setSaving(false);
+    } catch {
+      // Error toast is already shown by useReorderCmsSections' onError.
     }
   }
 

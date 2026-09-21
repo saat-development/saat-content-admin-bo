@@ -7,12 +7,6 @@ import { Textarea } from '@/components/ui/textarea';
 
 export type StandardCardItem = { title: string; description: string };
 
-/**
- * The root contentJson key this editor reads/writes items under. Sections
- * verified against saatwash-fe agree on the {title,description} item shape
- * but not on the top-level key: most use "items", home-about uses "features".
- * See standard-card-sections.ts.
- */
 export type StandardCardsJsonKey = 'items' | 'features';
 
 type ParsedRoot = {

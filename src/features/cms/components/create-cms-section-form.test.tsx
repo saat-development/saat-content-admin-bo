@@ -805,35 +805,73 @@ describe('CreateCmsSectionForm', () => {
       expect(screen.getByText('Section Type: Hero')).toBeInTheDocument();
     });
 
-    it('slug="water" shows the original generic Page/Section Type/Section Key fields', () => {
+    it('slug="water" on Home shows its OWN guided Section selector (not WASH\'s)', async () => {
+      const user = userEvent.setup();
       renderForm('water');
 
-      expect(screen.getByText('Section Type')).toBeInTheDocument();
-      expect(screen.getByLabelText(/section key/i)).toBeInTheDocument();
-    });
-
-    it('slug="water" does NOT show the WASH Section guided selector', () => {
-      renderForm('water');
-
-      expect(screen.queryByText('Section', { selector: 'label' })).not.toBeInTheDocument();
+      expect(screen.getByText('Section')).toBeInTheDocument();
       expect(
-        screen.queryByText(
+        screen.getByText(
           'Section Key and Section Type are derived automatically from your choice.',
         ),
-      ).not.toBeInTheDocument();
-      expect(screen.queryByText('Select section')).not.toBeInTheDocument();
-    });
-
-    it('slug="water" can still create an arbitrary custom section', async () => {
-      const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-custom' });
-      renderForm('water');
+      ).toBeInTheDocument();
 
       const comboboxes = screen.getAllByRole('combobox');
       await user.click(comboboxes[1]);
-      await user.click(await screen.findByRole('option', { name: 'Hero' }));
-      await user.type(screen.getByLabelText(/section key/i), 'custom-water-section');
-      await user.type(screen.getByLabelText('Title'), 'Custom Section');
+      // WATER's own Home sections are offered...
+      expect(await screen.findByRole('option', { name: 'Hero' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'How It Works' })).toBeInTheDocument();
+      // ...but WASH-only Home labels ("Services") must never leak in.
+      expect(screen.queryByRole('option', { name: 'Services' })).not.toBeInTheDocument();
+    });
+
+    it('slug="water" derives WATER sectionKey/sectionType (not WASH\'s) from the selected Home section', async () => {
+      const user = userEvent.setup();
+      renderForm('water');
+
+      await selectSection(user, 'Hero');
+
+      // WASH's "Hero" resolves to sectionKey "home-hero" / type "Hero";
+      // WATER's must resolve to its own values, never WASH's.
+      expect(screen.getByText('Section Key: HERO')).toBeInTheDocument();
+      expect(screen.getByText('Section Type: HERO')).toBeInTheDocument();
+      expect(screen.queryByText('Section Key: home-hero')).not.toBeInTheDocument();
+    });
+
+    it('slug="water" now also has a guided Section selector for About (curated, not free text)', async () => {
+      const user = userEvent.setup();
+      renderForm('water');
+
+      const comboboxes = screen.getAllByRole('combobox');
+      await user.click(comboboxes[0]);
+      await user.click(await screen.findByRole('option', { name: 'About' }));
+
+      expect(
+        screen.getByText(
+          'Section Key and Section Type are derived automatically from your choice.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Section Type')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/section key/i)).not.toBeInTheDocument();
+
+      const sectionComboboxes = screen.getAllByRole('combobox');
+      await user.click(sectionComboboxes[1]);
+      expect(await screen.findByRole('option', { name: 'Who We Are' })).toBeInTheDocument();
+      // WASH-only About labels ("Eco / Sustainability") must never leak in.
+      expect(
+        screen.queryByRole('option', { name: 'Eco / Sustainability' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('slug="water" can create a curated About section end-to-end', async () => {
+      const user = userEvent.setup();
+      createCmsSectionMock.mockResolvedValue({ id: 'section-about-mission-vision' });
+      renderForm('water');
+
+      await selectPageAndSection(user, 'About', 'Mission & Vision');
+      await user.type(screen.getByLabelText('Title'), 'Our Mission & Vision');
+      await user.type(screen.getByLabelText('Mission'), 'Eliminate water insecurity.');
+      await user.type(screen.getByLabelText('Vision'), 'Clean water for every household.');
 
       const [saveButton] = screen.getAllByRole('button', { name: /save draft/i });
       await user.click(saveButton);
@@ -842,29 +880,71 @@ describe('CreateCmsSectionForm', () => {
         expect(createCmsSectionMock).toHaveBeenCalledWith(
           expect.objectContaining({
             project: 'WATER',
-            sectionKey: 'custom-water-section',
-            sectionType: 'Hero',
+            pageKey: 'About',
+            sectionKey: 'ABOUT_MISSION_VISION',
+            sectionType: 'CUSTOM',
           }),
         );
       });
     });
 
-    it('slug="water" never dispatches a WASH-specific guided editor even if sectionKey matches one', async () => {
+    it('slug="water" can create a curated Contact section reusing the shared Contact Info editor', async () => {
       const user = userEvent.setup();
+      createCmsSectionMock.mockResolvedValue({ id: 'section-contact-info' });
       renderForm('water');
 
-      const comboboxes = screen.getAllByRole('combobox');
-      await user.click(comboboxes[1]);
-      await user.click(await screen.findByRole('option', { name: 'Cards' }));
-      await user.type(screen.getByLabelText(/section key/i), 'home-benefits');
+      await selectPageAndSection(user, 'Contact', 'Information');
+      await user.type(screen.getByLabelText('Title'), 'Get in Touch');
+      // Reuses the exact same ContactInfoEditor as WASH's contact-info.
+      await user.click(screen.getByRole('button', { name: '+ Add Contact Item' }));
+      // Water now validates guided content just like WASH — fill the item
+      // completely so this "can create" test isn't blocked by that.
+      await user.type(screen.getByPlaceholderText(/call us/i), 'Call Us');
+      await user.type(screen.getByPlaceholderText(/\+855/), '+855 12 345 678');
+      await user.type(screen.getByPlaceholderText(/mon-sat/i), 'Mon–Sat, 8am–6pm');
 
-      // A WASH admin picking "Benefits" gets the WASH-specific guided Cards
-      // editor labeled "+ Add Benefit". A WATER admin who happens to type the
-      // same sectionKey must only ever get the original generic sectionType
-      // === "Cards" guided editor (labeled "+ Add Card"), never the
-      // WASH-specific one — sectionKey-based WASH dispatch must not fire.
-      expect(screen.queryByRole('button', { name: '+ Add Benefit' })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: '+ Add Card' })).toBeInTheDocument();
+      const [saveButton] = screen.getAllByRole('button', { name: /save draft/i });
+      await user.click(saveButton);
+
+      await waitFor(() => {
+        expect(createCmsSectionMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            project: 'WATER',
+            pageKey: 'Contact',
+            sectionKey: 'CONTACT_INFO',
+            sectionType: 'CONTACT',
+          }),
+        );
+      });
+    });
+
+    it('slug="water" can create a curated Solutions section using the shared Standard Cards editor', async () => {
+      const user = userEvent.setup();
+      createCmsSectionMock.mockResolvedValue({ id: 'section-solutions-vending' });
+      renderForm('water');
+
+      await selectPageAndSection(user, 'Water Solutions', 'Water Vending');
+      await user.type(screen.getByLabelText('Title'), 'Water Vending Solutions');
+      await user.click(screen.getByRole('button', { name: '+ Add Solution' }));
+      await user.type(screen.getByPlaceholderText(/fast installation/i), 'Smart Vending Machine');
+      await user.type(
+        screen.getByPlaceholderText(/set up in under 30 minutes/i),
+        'Coin and card payments, remote monitoring.',
+      );
+
+      const [saveButton] = screen.getAllByRole('button', { name: /save draft/i });
+      await user.click(saveButton);
+
+      await waitFor(() => {
+        expect(createCmsSectionMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            project: 'WATER',
+            pageKey: 'Solutions',
+            sectionKey: 'SOLUTIONS_VENDING',
+            sectionType: 'CARDS',
+          }),
+        );
+      });
     });
   });
 
@@ -977,24 +1057,44 @@ describe('CreateCmsSectionForm', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('slug="water" is never blocked by the WASH item-completeness rule, even on a matching sectionKey', async () => {
+    it('slug="water" now enforces the same item-completeness rule as WASH, on a curated cards sectionKey', async () => {
+      const user = userEvent.setup();
+      renderForm('water');
+
+      // A curated WATER cards section (Solutions -> Business Solutions) —
+      // WATER now has its own guided-content superRefine, matching WASH's.
+      await selectPageAndSection(user, 'Water Solutions', 'Business Solutions');
+      await user.click(screen.getByRole('button', { name: '+ Add Solution' }));
+      // Blank title/description left as-is — must block the save.
+
+      const [saveButton] = screen.getAllByRole('button', { name: /save draft/i });
+      await user.click(saveButton);
+
+      expect(
+        await screen.findByText('Each item needs a title and description.'),
+      ).toBeInTheDocument();
+      expect(createCmsSectionMock).not.toHaveBeenCalled();
+    });
+
+    it('slug="water" allows saving a curated cards section once the item is complete', async () => {
       const user = userEvent.setup();
       createCmsSectionMock.mockResolvedValue({ id: 'section-water-cards' });
       renderForm('water');
 
-      const comboboxes = screen.getAllByRole('combobox');
-      await user.click(comboboxes[1]);
-      await user.click(await screen.findByRole('option', { name: 'Cards' }));
-      await user.type(screen.getByLabelText(/section key/i), 'home-benefits');
-      await user.click(screen.getByRole('button', { name: '+ Add Card' }));
-      // Blank title/description left as-is — WATER has no guided validation.
+      await selectPageAndSection(user, 'Water Solutions', 'Business Solutions');
+      await user.click(screen.getByRole('button', { name: '+ Add Solution' }));
+      await user.type(screen.getByPlaceholderText(/fast installation/i), 'Office Water Stations');
+      await user.type(
+        screen.getByPlaceholderText(/set up in under 30 minutes/i),
+        'Keep your team hydrated with bulk supply plans.',
+      );
 
       const [saveButton] = screen.getAllByRole('button', { name: /save draft/i });
       await user.click(saveButton);
 
       await waitFor(() => {
         expect(createCmsSectionMock).toHaveBeenCalledWith(
-          expect.objectContaining({ sectionKey: 'home-benefits', project: 'WATER' }),
+          expect.objectContaining({ sectionKey: 'SOLUTIONS_BUSINESS', project: 'WATER' }),
         );
       });
       expect(

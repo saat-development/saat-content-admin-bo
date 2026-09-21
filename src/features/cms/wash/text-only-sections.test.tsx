@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { StructuredContentEditor } from './structured-content-editor';
+import { StructuredContentEditor } from '../shared/components/structured-content-editor';
 
 // Audit finding: about-who-we-are/about-mission/about-vision/contact-hero/
 // contact-help are text-only per saatwash-fe (no contentJson read at all),
@@ -20,6 +20,7 @@ describe.each([
       <StructuredContentEditor
         sectionType="About"
         sectionKey={sectionKey}
+        slug="wash"
         value=""
         onChange={() => {}}
       />,

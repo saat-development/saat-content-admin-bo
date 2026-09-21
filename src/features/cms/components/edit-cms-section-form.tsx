@@ -39,25 +39,58 @@ import type {
   CmsSectionTranslationInput,
   LanguageCode,
 } from '../types';
-import { isGuidedContactInfoSection } from '../guided-contact-info-sections';
-import { isGuidedContactOfficeSection } from '../guided-contact-office-sections';
-import { isGuidedCtaSection } from '../guided-cta-sections';
-import { isGuidedFaqSection } from '../guided-faq-sections';
-import { isGuidedHeroSection } from '../guided-hero-sections';
-import { getStandardCardSectionConfig } from '../standard-card-sections';
-import { findWashSectionByKey } from '../wash-sections';
-import { ButtonLinkField } from './button-link-field';
-import { countIncompleteContactInfoItems } from './contact-info-editor';
-import { countInvalidOfficeDetails } from './contact-office-editor';
-import { isSecondaryButtonIncomplete } from './cta-secondary-button-editor';
-import { countIncompleteFaqItems } from './faq-editor';
+import { isGuidedContactInfoSection } from '../wash/guided-wash-contact-info-sections';
+import { isGuidedContactOfficeSection } from '../wash/guided-wash-contact-office-sections';
+import { isGuidedCtaSection } from '../wash/guided-wash-cta-sections';
+import { isGuidedFaqSection } from '../wash/guided-wash-faq-sections';
+import { isGuidedHeroSection } from '../wash/guided-wash-hero-sections';
+import { getStandardCardSectionConfig } from '../wash/wash-standard-card-sections';
+import { findWashSectionByKey } from '../wash/wash-sections';
+import { findWaterSectionByKey } from '../water/water-sections';
+import { ButtonLinkField } from '../shared/components/button-link-field';
+import { countIncompleteContactInfoItems } from '../shared/components/contact-info-editor';
+import { countInvalidOfficeDetails } from '../shared/components/contact-office-editor';
+import {
+  isSecondaryButtonIncomplete,
+  isSecondaryButtonPairIncomplete,
+} from '../shared/components/cta-secondary-button-editor';
+import { countIncompleteFaqItems } from '../wash/components/faq-editor';
 import {
   hasBlankHeroImages,
   hasBlankHeroTrustItems,
   isHeroSecondaryButtonIncomplete,
-} from './hero-editor';
-import { countIncompleteStandardCardItems, countStandardCardItems } from './standard-cards-editor';
-import { StructuredContentEditor } from './structured-content-editor';
+} from '../wash/components/hero-editor';
+import {
+  countIncompleteStandardCardItems,
+  countStandardCardItems,
+} from '../shared/components/standard-cards-editor';
+import { hasBlankAboutPreviewChecklistItems } from '../water/components/about-preview-editor';
+import { hasBlankFeaturedProductIds } from '../water/components/featured-products-editor';
+import { hasBlankGalleryImages } from '../water/components/gallery-editor';
+import { hasIncompleteHowItWorksSteps } from '../water/components/how-it-works-editor';
+import { countIncompleteImpactStats } from '../water/components/impact-stats-editor';
+import { isMissionVisionIncomplete } from '../water/components/mission-vision-editor';
+import { countIncompletePartners } from '../water/components/partners-editor';
+import { countIncompleteTestimonials } from '../water/components/testimonials-editor';
+import {
+  hasBlankWaterHeroImages,
+  hasIncompleteWaterHeroStats,
+  isWaterHeroSecondaryButtonIncomplete,
+} from '../water/components/water-hero-editor';
+import { isGuidedAboutPreviewSection } from '../water/guided-water-about-preview-sections';
+import { isGuidedWaterContactInfoSection } from '../water/guided-water-contact-info-sections';
+import { isGuidedWaterContactOfficeSection } from '../water/guided-water-contact-office-sections';
+import { isGuidedFeaturedProductsSection } from '../water/guided-water-featured-products-sections';
+import { isGuidedWaterGallerySection } from '../water/guided-water-gallery-sections';
+import { isGuidedWaterHeroSection } from '../water/guided-water-hero-sections';
+import { isGuidedHomeCtaSection } from '../water/guided-water-home-cta-sections';
+import { isGuidedHowItWorksSection } from '../water/guided-water-how-it-works-sections';
+import { isGuidedImpactStatsSection } from '../water/guided-water-impact-stats-sections';
+import { isGuidedWaterMissionVisionSection } from '../water/guided-water-mission-vision-sections';
+import { isGuidedPartnersSection } from '../water/guided-water-partners-sections';
+import { isGuidedTestimonialsSection } from '../water/guided-water-testimonials-sections';
+import { getWaterStandardCardSectionConfig } from '../water/water-standard-card-sections';
+import { StructuredContentEditor } from '../shared/components/structured-content-editor';
 
 const PAGE_OPTIONS: Record<string, string> = {
   Home: 'Home',
@@ -215,8 +248,187 @@ const washGuidedEditFormSchema = baseEditFormSchema.superRefine((values, ctx) =>
   }
 });
 
-function buildEditFormSchema(isWashProject: boolean) {
-  return isWashProject ? washGuidedEditFormSchema : baseEditFormSchema;
+const waterGuidedEditFormSchema = baseEditFormSchema.superRefine((values, ctx) => {
+  const config = getWaterStandardCardSectionConfig(values.sectionKey);
+
+  for (const lang of ['EN', 'KM'] as const) {
+    const translation = values.translations[lang];
+    if (isTranslationEmpty(translation)) continue;
+
+    // Any button/CTA field pair (primary Button Text/URL, common to every
+    // section) — if one half is filled, the other is required too. Checked
+    // for every Water section, not just guided ones, since Button Text/URL
+    // aren't specific to any single guided editor.
+    if (isSecondaryButtonPairIncomplete(translation.buttonText, translation.buttonUrl)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['translations', lang, 'buttonUrl'],
+        message: 'Button needs both text and a URL, or leave both blank.',
+      });
+    }
+
+    if (config) {
+      const jsonKey = config.jsonKey ?? 'items';
+      if (config.minItems) {
+        const count = countStandardCardItems(translation.contentJson, jsonKey);
+        if (count < config.minItems) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['translations', lang, 'contentJson'],
+            message: `Add at least ${config.minItems} ${config.itemLabel.toLowerCase()}s.`,
+          });
+        }
+      }
+
+      if (countIncompleteStandardCardItems(translation.contentJson, jsonKey) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each item needs a title and description.',
+        });
+      }
+    }
+
+    if (isGuidedWaterContactInfoSection(values.sectionKey)) {
+      if (countIncompleteContactInfoItems(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each contact item needs a title, value, and description.',
+        });
+      }
+    }
+
+    if (isGuidedWaterContactOfficeSection(values.sectionKey)) {
+      if (countInvalidOfficeDetails(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each office detail needs a title and at least one non-blank line.',
+        });
+      }
+    }
+
+    if (isGuidedTestimonialsSection(values.sectionKey)) {
+      if (countIncompleteTestimonials(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each testimonial needs a message, name, and role.',
+        });
+      }
+    }
+
+    if (isGuidedImpactStatsSection(values.sectionKey)) {
+      if (countIncompleteImpactStats(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each stat needs a value, label, and description.',
+        });
+      }
+    }
+
+    if (isGuidedPartnersSection(values.sectionKey)) {
+      if (countIncompletePartners(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each partner needs a name.',
+        });
+      }
+    }
+
+    if (isGuidedFeaturedProductsSection(values.sectionKey)) {
+      if (hasBlankFeaturedProductIds(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Remove blank product IDs, or fill them in.',
+        });
+      }
+    }
+
+    if (isGuidedWaterGallerySection(values.sectionKey)) {
+      if (hasBlankGalleryImages(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Remove blank gallery images, or fill them in.',
+        });
+      }
+    }
+
+    if (isGuidedAboutPreviewSection(values.sectionKey)) {
+      if (hasBlankAboutPreviewChecklistItems(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Remove blank checklist items, or fill them in.',
+        });
+      }
+    }
+
+    if (isGuidedHowItWorksSection(values.sectionKey)) {
+      if (hasIncompleteHowItWorksSteps(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each step needs a title and description.',
+        });
+      }
+    }
+
+    if (isGuidedWaterMissionVisionSection(values.sectionKey)) {
+      if (isMissionVisionIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Both Mission and Vision are required.',
+        });
+      }
+    }
+
+    if (isGuidedWaterHeroSection(values.sectionKey)) {
+      if (hasBlankWaterHeroImages(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Remove blank hero images, or fill them in.',
+        });
+      }
+      if (hasIncompleteWaterHeroStats(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each stat needs a title and description.',
+        });
+      }
+      if (isWaterHeroSecondaryButtonIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Secondary button needs both text and a URL, or leave both blank.',
+        });
+      }
+    }
+
+    if (isGuidedHomeCtaSection(values.sectionKey)) {
+      if (isSecondaryButtonIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Secondary button needs both text and a URL, or leave both blank.',
+        });
+      }
+    }
+  }
+});
+
+function buildEditFormSchema(isWashProject: boolean, isWaterProject: boolean) {
+  if (isWashProject) return washGuidedEditFormSchema;
+  if (isWaterProject) return waterGuidedEditFormSchema;
+  return baseEditFormSchema;
 }
 
 export function toTranslationInput(t: TranslationFormValues): CmsSectionTranslationInput {
@@ -333,6 +545,7 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
   const queryClient = useQueryClient();
   const project = PROJECTS[slug];
   const isWashProject = slug === 'wash';
+  const isWaterProject = slug === 'water';
   const [serverError, setServerError] = useState<string | null>(null);
   const [section, setSection] = useState<CmsSectionDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -348,7 +561,7 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
     reset,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<EditFormValues>({
-    resolver: zodResolver(buildEditFormSchema(isWashProject)),
+    resolver: zodResolver(buildEditFormSchema(isWashProject, isWaterProject)),
     defaultValues: {
       page: 'Home',
       sectionType: '',
@@ -425,10 +638,13 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
   const sectionKey = useWatch({ control, name: 'sectionKey' });
   const isCtaSection = isWashProject && isGuidedCtaSection(sectionKey);
 
-  const matchedWashSection =
-    isWashProject && section
+  const matchedSection = section
+    ? isWashProject
       ? findWashSectionByKey(section.pageKey, section.sectionKey)
-      : undefined;
+      : isWaterProject
+        ? findWaterSectionByKey(section.pageKey, section.sectionKey)
+        : undefined
+    : undefined;
 
   async function onSubmit(values: EditFormValues): Promise<boolean> {
     setServerError(null);
@@ -682,13 +898,13 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
             </div>
 
             <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
-              {matchedWashSection ? (
+              {matchedSection ? (
                 <div className="sm:col-span-2">
                   <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
                     Page &amp; Section
                   </Label>
                   <div className="text-saat-ink flex h-10 items-center rounded-lg border border-[#CAD2DE] bg-[#F7F9FB] px-3 text-[11px] font-semibold">
-                    {section.pageKey} &rsaquo; {matchedWashSection.label}
+                    {section.pageKey} &rsaquo; {matchedSection.label}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
                     <span className="rounded bg-[#EDF2F7] px-1.5 py-0.5 font-semibold text-[#526176]">
@@ -699,8 +915,8 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
                     </span>
                   </div>
                   <HelpText>
-                    This is a recognized WASH section. Page, Section Type and Section Key are fixed
-                    to keep this section working on the public site.
+                    This is a recognized {project.label} section. Page, Section Type and Section Key
+                    are fixed to keep this section working on the public site.
                   </HelpText>
                   {/* Registered so the unchanged values still submit with the form. */}
                   <input type="hidden" {...register('page')} />
@@ -950,8 +1166,8 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
                           render={({ field }) => (
                             <StructuredContentEditor
                               sectionType={sectionType}
-                              sectionKey={isWashProject ? sectionKey : undefined}
-                              slug={isWashProject ? slug : undefined}
+                              sectionKey={sectionKey}
+                              slug={slug}
                               value={field.value}
                               onChange={field.onChange}
                               error={errors.translations?.[lang]?.contentJson?.message}
@@ -975,8 +1191,8 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
                             render={({ field }) => (
                               <StructuredContentEditor
                                 sectionType={sectionType}
-                                sectionKey={isWashProject ? sectionKey : undefined}
-                                slug={isWashProject ? slug : undefined}
+                                sectionKey={sectionKey}
+                                slug={slug}
                                 value={field.value}
                                 onChange={field.onChange}
                                 error={errors.translations?.[lang]?.contentJson?.message}

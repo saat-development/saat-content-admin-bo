@@ -1,24 +1,53 @@
 import { z } from 'zod';
 
-import { countIncompleteContactInfoItems } from '../components/contact-info-editor';
-import { countInvalidOfficeDetails } from '../components/contact-office-editor';
-import { isSecondaryButtonIncomplete } from '../components/cta-secondary-button-editor';
-import { countIncompleteFaqItems } from '../components/faq-editor';
+import { countIncompleteContactInfoItems } from '../shared/components/contact-info-editor';
+import { countInvalidOfficeDetails } from '../shared/components/contact-office-editor';
+import {
+  isSecondaryButtonIncomplete,
+  isSecondaryButtonPairIncomplete,
+} from '../shared/components/cta-secondary-button-editor';
+import { countIncompleteFaqItems } from '../wash/components/faq-editor';
 import {
   hasBlankHeroImages,
   hasBlankHeroTrustItems,
   isHeroSecondaryButtonIncomplete,
-} from '../components/hero-editor';
+} from '../wash/components/hero-editor';
 import {
   countIncompleteStandardCardItems,
   countStandardCardItems,
-} from '../components/standard-cards-editor';
-import { isGuidedContactInfoSection } from '../guided-contact-info-sections';
-import { isGuidedContactOfficeSection } from '../guided-contact-office-sections';
-import { isGuidedCtaSection } from '../guided-cta-sections';
-import { isGuidedFaqSection } from '../guided-faq-sections';
-import { isGuidedHeroSection } from '../guided-hero-sections';
-import { getStandardCardSectionConfig } from '../standard-card-sections';
+} from '../shared/components/standard-cards-editor';
+import { isGuidedContactInfoSection } from '../wash/guided-wash-contact-info-sections';
+import { isGuidedContactOfficeSection } from '../wash/guided-wash-contact-office-sections';
+import { isGuidedCtaSection } from '../wash/guided-wash-cta-sections';
+import { isGuidedFaqSection } from '../wash/guided-wash-faq-sections';
+import { isGuidedHeroSection } from '../wash/guided-wash-hero-sections';
+import { getStandardCardSectionConfig } from '../wash/wash-standard-card-sections';
+import { hasBlankAboutPreviewChecklistItems } from '../water/components/about-preview-editor';
+import { hasBlankFeaturedProductIds } from '../water/components/featured-products-editor';
+import { hasBlankGalleryImages } from '../water/components/gallery-editor';
+import { hasIncompleteHowItWorksSteps } from '../water/components/how-it-works-editor';
+import { countIncompleteImpactStats } from '../water/components/impact-stats-editor';
+import { isMissionVisionIncomplete } from '../water/components/mission-vision-editor';
+import { countIncompletePartners } from '../water/components/partners-editor';
+import { countIncompleteTestimonials } from '../water/components/testimonials-editor';
+import {
+  hasBlankWaterHeroImages,
+  hasIncompleteWaterHeroStats,
+  isWaterHeroSecondaryButtonIncomplete,
+} from '../water/components/water-hero-editor';
+import { isGuidedAboutPreviewSection } from '../water/guided-water-about-preview-sections';
+import { isGuidedWaterContactInfoSection } from '../water/guided-water-contact-info-sections';
+import { isGuidedWaterContactOfficeSection } from '../water/guided-water-contact-office-sections';
+import { isGuidedFeaturedProductsSection } from '../water/guided-water-featured-products-sections';
+import { isGuidedWaterGallerySection } from '../water/guided-water-gallery-sections';
+import { isGuidedWaterHeroSection } from '../water/guided-water-hero-sections';
+import { isGuidedHomeCtaSection } from '../water/guided-water-home-cta-sections';
+import { isGuidedHowItWorksSection } from '../water/guided-water-how-it-works-sections';
+import { isGuidedImpactStatsSection } from '../water/guided-water-impact-stats-sections';
+import { isGuidedWaterMissionVisionSection } from '../water/guided-water-mission-vision-sections';
+import { isGuidedPartnersSection } from '../water/guided-water-partners-sections';
+import { isGuidedTestimonialsSection } from '../water/guided-water-testimonials-sections';
+import { getWaterStandardCardSectionConfig } from '../water/water-standard-card-sections';
 
 export const cmsTranslationSchema = z.object({
   title: z.string().max(255, 'Title must be 255 characters or fewer'),
@@ -150,8 +179,187 @@ const washGuidedCreateCmsSectionSchema = baseCreateCmsSectionSchema.superRefine(
   }
 });
 
-export function createCmsSectionSchema(isWashProject: boolean) {
-  return isWashProject ? washGuidedCreateCmsSectionSchema : baseCreateCmsSectionSchema;
+const waterGuidedCreateCmsSectionSchema = baseCreateCmsSectionSchema.superRefine((values, ctx) => {
+  const config = getWaterStandardCardSectionConfig(values.sectionKey);
+
+  for (const lang of ['EN', 'KM'] as const) {
+    const translation = values.translations[lang];
+    if (isTranslationEmpty(translation)) continue;
+
+    // Any button/CTA field pair (primary Button Text/URL, common to every
+    // section) — if one half is filled, the other is required too. Checked
+    // for every Water section, not just guided ones, since Button Text/URL
+    // aren't specific to any single guided editor.
+    if (isSecondaryButtonPairIncomplete(translation.buttonText, translation.buttonUrl)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['translations', lang, 'buttonUrl'],
+        message: 'Button needs both text and a URL, or leave both blank.',
+      });
+    }
+
+    if (config) {
+      const jsonKey = config.jsonKey ?? 'items';
+      if (config.minItems) {
+        const count = countStandardCardItems(translation.contentJson, jsonKey);
+        if (count < config.minItems) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['translations', lang, 'contentJson'],
+            message: `Add at least ${config.minItems} ${config.itemLabel.toLowerCase()}s.`,
+          });
+        }
+      }
+
+      if (countIncompleteStandardCardItems(translation.contentJson, jsonKey) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each item needs a title and description.',
+        });
+      }
+    }
+
+    if (isGuidedWaterContactInfoSection(values.sectionKey)) {
+      if (countIncompleteContactInfoItems(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each contact item needs a title, value, and description.',
+        });
+      }
+    }
+
+    if (isGuidedWaterContactOfficeSection(values.sectionKey)) {
+      if (countInvalidOfficeDetails(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each office detail needs a title and at least one non-blank line.',
+        });
+      }
+    }
+
+    if (isGuidedTestimonialsSection(values.sectionKey)) {
+      if (countIncompleteTestimonials(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each testimonial needs a message, name, and role.',
+        });
+      }
+    }
+
+    if (isGuidedImpactStatsSection(values.sectionKey)) {
+      if (countIncompleteImpactStats(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each stat needs a value, label, and description.',
+        });
+      }
+    }
+
+    if (isGuidedPartnersSection(values.sectionKey)) {
+      if (countIncompletePartners(translation.contentJson) > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each partner needs a name.',
+        });
+      }
+    }
+
+    if (isGuidedFeaturedProductsSection(values.sectionKey)) {
+      if (hasBlankFeaturedProductIds(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Remove blank product IDs, or fill them in.',
+        });
+      }
+    }
+
+    if (isGuidedWaterGallerySection(values.sectionKey)) {
+      if (hasBlankGalleryImages(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Remove blank gallery images, or fill them in.',
+        });
+      }
+    }
+
+    if (isGuidedAboutPreviewSection(values.sectionKey)) {
+      if (hasBlankAboutPreviewChecklistItems(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Remove blank checklist items, or fill them in.',
+        });
+      }
+    }
+
+    if (isGuidedHowItWorksSection(values.sectionKey)) {
+      if (hasIncompleteHowItWorksSteps(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each step needs a title and description.',
+        });
+      }
+    }
+
+    if (isGuidedWaterMissionVisionSection(values.sectionKey)) {
+      if (isMissionVisionIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Both Mission and Vision are required.',
+        });
+      }
+    }
+
+    if (isGuidedWaterHeroSection(values.sectionKey)) {
+      if (hasBlankWaterHeroImages(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Remove blank hero images, or fill them in.',
+        });
+      }
+      if (hasIncompleteWaterHeroStats(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Each stat needs a title and description.',
+        });
+      }
+      if (isWaterHeroSecondaryButtonIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Secondary button needs both text and a URL, or leave both blank.',
+        });
+      }
+    }
+
+    if (isGuidedHomeCtaSection(values.sectionKey)) {
+      if (isSecondaryButtonIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Secondary button needs both text and a URL, or leave both blank.',
+        });
+      }
+    }
+  }
+});
+
+export function createCmsSectionSchema(isWashProject: boolean, isWaterProject: boolean = false) {
+  if (isWashProject) return washGuidedCreateCmsSectionSchema;
+  if (isWaterProject) return waterGuidedCreateCmsSectionSchema;
+  return baseCreateCmsSectionSchema;
 }
 
 export type CmsTranslationFormValues = z.infer<typeof cmsTranslationSchema>;

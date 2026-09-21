@@ -1,4 +1,4 @@
-import type { StandardCardsJsonKey } from './components/standard-cards-editor';
+import type { StandardCardsJsonKey } from '../shared/components/standard-cards-editor';
 
 export type StandardCardSectionConfig = {
   itemLabel: string;

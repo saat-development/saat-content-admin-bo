@@ -7,8 +7,8 @@ import { useState } from 'react';
 import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 import { cn } from '@/lib/utils';
 
-import { useCmsSections, useCmsSectionStats } from '../hooks/use-cms-sections';
-import type { CmsSection, CmsSectionStatus } from '../types';
+import { useCmsSections, useCmsSectionStats } from '../../hooks/use-cms-sections';
+import type { CmsSection, CmsSectionStatus } from '../../types';
 
 const STATUS_STYLES: Record<CmsSectionStatus, { pill: string; label: string }> = {
   PUBLISHED: { pill: 'bg-emerald-50 text-emerald-700', label: 'Published' },
