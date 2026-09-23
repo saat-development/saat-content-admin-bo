@@ -1,5 +1,5 @@
 export const GUIDED_WATER_CONTACT_INFO_SECTION_KEYS: ReadonlySet<string> = new Set([
-  'CONTACT_INFO',
+  'contact-info',
 ]);
 
 export function isGuidedWaterContactInfoSection(sectionKey: string): boolean {

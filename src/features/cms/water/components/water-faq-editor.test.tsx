@@ -18,7 +18,7 @@ function renderFaq(value: string, onChange: (value: string) => void) {
   return render(
     <StructuredContentEditor
       sectionType="FAQ"
-      sectionKey="FAQ"
+      sectionKey="home-faq"
       slug="water"
       value={value}
       onChange={onChange}

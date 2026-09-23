@@ -4,14 +4,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
-export type HowItWorksStep = {
+export type HowItWorksItem = {
   title: string;
   description: string;
 };
 
 export type HowItWorksFields = {
   titleHighlight: string;
-  steps: HowItWorksStep[];
+  items: HowItWorksItem[];
 };
 
 type ParsedRoot = {
@@ -21,7 +21,7 @@ type ParsedRoot = {
 
 const STEP_COUNT = 3;
 
-function toStep(value: unknown): HowItWorksStep {
+function toStep(value: unknown): HowItWorksItem {
   if (typeof value !== 'object' || value === null) {
     return { title: '', description: '' };
   }
@@ -32,41 +32,45 @@ function toStep(value: unknown): HowItWorksStep {
   };
 }
 
-/** Always returns exactly STEP_COUNT steps, padding or truncating as needed. */
-function toFixedSteps(value: unknown): HowItWorksStep[] {
+/** Always returns exactly STEP_COUNT items, padding or truncating as needed. */
+function toFixedSteps(value: unknown): HowItWorksItem[] {
   const source = Array.isArray(value) ? value.map(toStep) : [];
-  const steps = source.slice(0, STEP_COUNT);
-  while (steps.length < STEP_COUNT) {
-    steps.push({ title: '', description: '' });
+  const items = source.slice(0, STEP_COUNT);
+  while (items.length < STEP_COUNT) {
+    items.push({ title: '', description: '' });
   }
-  return steps;
+  return items;
 }
 
 function parseRoot(value: string): ParsedRoot {
   const trimmed = value.trim();
   if (!trimmed) {
-    return { fields: { titleHighlight: '', steps: toFixedSteps([]) }, rest: {} };
+    return { fields: { titleHighlight: '', items: toFixedSteps([]) }, rest: {} };
   }
 
   try {
     const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    // Legacy content saved this field under its old name, steps — fall back
+    // to it when items is absent, so stored step content isn't silently
+    // blanked out the next time this section is saved.
     const fields: HowItWorksFields = {
       titleHighlight: typeof parsed.titleHighlight === 'string' ? parsed.titleHighlight : '',
-      steps: toFixedSteps(parsed.steps),
+      items: toFixedSteps(Array.isArray(parsed.items) ? parsed.items : parsed.steps),
     };
     const rest = { ...parsed };
     delete rest.titleHighlight;
+    delete rest.items;
     delete rest.steps;
     return { fields, rest };
   } catch {
-    return { fields: { titleHighlight: '', steps: toFixedSteps([]) }, rest: {} };
+    return { fields: { titleHighlight: '', items: toFixedSteps([]) }, rest: {} };
   }
 }
 
 function isEmptyFields(fields: HowItWorksFields): boolean {
   return (
     fields.titleHighlight.trim() === '' &&
-    fields.steps.every((step) => step.title.trim() === '' && step.description.trim() === '')
+    fields.items.every((step) => step.title.trim() === '' && step.description.trim() === '')
   );
 }
 
@@ -75,8 +79,8 @@ function serialize(fields: HowItWorksFields, rest: Record<string, unknown>): str
   return JSON.stringify({ ...rest, ...fields }, null, 2);
 }
 
-export function hasIncompleteHowItWorksSteps(value: string): boolean {
-  return parseRoot(value).fields.steps.some(
+export function hasIncompleteHowItWorksItems(value: string): boolean {
+  return parseRoot(value).fields.items.some(
     (step) => !step.title.trim() || !step.description.trim(),
   );
 }
@@ -102,9 +106,9 @@ export function HowItWorksEditor({
     onChange(serialize({ ...fields, ...next }, rest));
   }
 
-  function updateStep(index: number, key: keyof HowItWorksStep, next: string) {
+  function updateStep(index: number, key: keyof HowItWorksItem, next: string) {
     update({
-      steps: fields.steps.map((step, i) => (i === index ? { ...step, [key]: next } : step)),
+      items: fields.items.map((step, i) => (i === index ? { ...step, [key]: next } : step)),
     });
   }
 
@@ -132,7 +136,7 @@ export function HowItWorksEditor({
       <div>
         <h4 className="text-saat-ink mb-2 text-[11px] font-bold">Steps</h4>
         <div className="space-y-2.5">
-          {fields.steps.map((step, index) => (
+          {fields.items.map((step, index) => (
             <div
               key={index}
               className="border-saat-border grid grid-cols-1 gap-2.5 rounded-lg border bg-[#FAFBFC] p-3 sm:grid-cols-2"
@@ -174,7 +178,7 @@ export function HowItWorksEditor({
           ))}
         </div>
         <span className="mt-1.5 block text-[10px] leading-snug text-[#8A96A8]">
-          Always exactly 3 steps — the public site&apos;s step icons are fixed to these 3 positions.
+          Always exactly 3 items — the public site&apos;s step icons are fixed to these 3 positions.
         </span>
       </div>
 

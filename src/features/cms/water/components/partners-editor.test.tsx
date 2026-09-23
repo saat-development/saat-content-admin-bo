@@ -61,7 +61,7 @@ function renderPartners(
     <QueryClientProvider client={queryClient}>
       <StructuredContentEditor
         sectionType="CUSTOM"
-        sectionKey="PARTNERS_LOGOS"
+        sectionKey="home-partners"
         slug={slug}
         value={value}
         onChange={onChange}
@@ -100,7 +100,7 @@ describe('WATER Home PARTNERS_LOGOS (via StructuredContentEditor)', () => {
       <QueryClientProvider client={queryClient}>
         <StructuredContentEditor
           sectionType="CUSTOM"
-          sectionKey="ABOUT_PARTNER"
+          sectionKey="about-partner"
           slug="water"
           value=""
           onChange={() => {}}
@@ -158,7 +158,7 @@ describe('WATER Home PARTNERS_LOGOS (via StructuredContentEditor)', () => {
   it('hydrates both partner groups and the closing text from stored contentJson', () => {
     renderPartners(
       JSON.stringify({
-        titleHighlight: 'Our Partners.',
+        title2: 'Our Partners.',
         supportedBy: [
           { name: 'MAFF', description: 'Ministry of Agriculture', logoUrl: '/maff.webp' },
         ],
@@ -172,6 +172,26 @@ describe('WATER Home PARTNERS_LOGOS (via StructuredContentEditor)', () => {
     expect(screen.getByDisplayValue('MAFF')).toBeInTheDocument();
     expect(screen.getByDisplayValue('MFP')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Together for a better future.')).toBeInTheDocument();
+  });
+
+  it('migrates a legacy titleHighlight into title2 on load, and stops persisting titleHighlight on save (regression: previously silently deleted the heading)', () => {
+    const onChange = vi.fn();
+    renderPartners(
+      JSON.stringify({
+        titleHighlight: 'Our Partners.',
+        supportedBy: [],
+        strategicPartners: [],
+      }),
+      onChange,
+    );
+
+    expect(screen.getByDisplayValue('Our Partners.')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Closing Text'), { target: { value: 'New closing.' } });
+
+    const lastCall = JSON.parse(onChange.mock.calls.at(-1)?.[0] as string);
+    expect(lastCall.title2).toBe('Our Partners.');
+    expect(lastCall.titleHighlight).toBeUndefined();
   });
 
   it('editing a partner name serializes into the correct group', () => {
@@ -228,7 +248,7 @@ describe('WATER Home PARTNERS_LOGOS (via StructuredContentEditor)', () => {
     render(
       <StructuredContentEditor
         sectionType="CUSTOM"
-        sectionKey="VENDING_LOCATOR"
+        sectionKey="home-water-vending-map"
         slug="water"
         value=""
         onChange={() => {}}

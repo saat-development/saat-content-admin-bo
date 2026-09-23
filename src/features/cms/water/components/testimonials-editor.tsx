@@ -11,7 +11,7 @@ export type Testimonial = {
 };
 
 export type TestimonialsFields = {
-  titleHighlight: string;
+  title2: string;
   testimonials: Testimonial[];
 };
 
@@ -39,26 +39,32 @@ function toTestimonialArray(value: unknown): Testimonial[] {
 function parseRoot(value: string): ParsedRoot {
   const trimmed = value.trim();
   if (!trimmed) {
-    return { fields: { titleHighlight: '', testimonials: [] }, rest: {} };
+    return { fields: { title2: '', testimonials: [] }, rest: {} };
   }
 
   try {
     const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    // Legacy content saved this field under its old name, titleHighlight —
+    // fall back to it when title2 is absent, so a stored heading isn't
+    // silently blanked out the next time this section is saved.
+    const legacyTitleHighlight =
+      typeof parsed.titleHighlight === 'string' ? parsed.titleHighlight : '';
     const fields: TestimonialsFields = {
-      titleHighlight: typeof parsed.titleHighlight === 'string' ? parsed.titleHighlight : '',
+      title2: typeof parsed.title2 === 'string' ? parsed.title2 : legacyTitleHighlight,
       testimonials: toTestimonialArray(parsed.testimonials),
     };
     const rest = { ...parsed };
+    delete rest.title2;
     delete rest.titleHighlight;
     delete rest.testimonials;
     return { fields, rest };
   } catch {
-    return { fields: { titleHighlight: '', testimonials: [] }, rest: {} };
+    return { fields: { title2: '', testimonials: [] }, rest: {} };
   }
 }
 
 function isEmptyFields(fields: TestimonialsFields): boolean {
-  return fields.titleHighlight.trim() === '' && fields.testimonials.length === 0;
+  return fields.title2.trim() === '' && fields.testimonials.length === 0;
 }
 
 function serialize(fields: TestimonialsFields, rest: Record<string, unknown>): string {
@@ -114,8 +120,8 @@ export function TestimonialsEditor({
         </Label>
         <Input
           id="testimonials-title-highlight"
-          value={fields.titleHighlight}
-          onChange={(event) => update({ titleHighlight: event.target.value })}
+          value={fields.title2}
+          onChange={(event) => update({ title2: event.target.value })}
           placeholder="e.g. Trusted By Many."
           className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
         />

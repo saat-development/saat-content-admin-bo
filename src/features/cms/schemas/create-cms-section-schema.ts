@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
 import { countIncompleteContactInfoItems } from '../shared/components/contact-info-editor';
-import { countInvalidOfficeDetails } from '../shared/components/contact-office-editor';
+import {
+  countInvalidOfficeDetails,
+  isContactOfficeAddressAndDirectionsIncomplete,
+} from '../shared/components/contact-office-editor';
 import {
   isSecondaryButtonIncomplete,
   isSecondaryButtonPairIncomplete,
@@ -25,7 +28,7 @@ import { getStandardCardSectionConfig } from '../wash/wash-standard-card-section
 import { hasBlankAboutPreviewChecklistItems } from '../water/components/about-preview-editor';
 import { hasBlankFeaturedProductIds } from '../water/components/featured-products-editor';
 import { hasBlankGalleryImages } from '../water/components/gallery-editor';
-import { hasIncompleteHowItWorksSteps } from '../water/components/how-it-works-editor';
+import { hasIncompleteHowItWorksItems } from '../water/components/how-it-works-editor';
 import { countIncompleteImpactStats } from '../water/components/impact-stats-editor';
 import { isMissionVisionIncomplete } from '../water/components/mission-vision-editor';
 import { countIncompletePartners } from '../water/components/partners-editor';
@@ -47,6 +50,8 @@ import { isGuidedImpactStatsSection } from '../water/guided-water-impact-stats-s
 import { isGuidedWaterMissionVisionSection } from '../water/guided-water-mission-vision-sections';
 import { isGuidedPartnersSection } from '../water/guided-water-partners-sections';
 import { isGuidedTestimonialsSection } from '../water/guided-water-testimonials-sections';
+import { isGuidedWhoWeAreSection } from '../water/guided-water-who-we-are-sections';
+import { isWhoWeAreIncomplete } from '../water/components/who-we-are-editor';
 import { getWaterStandardCardSectionConfig } from '../water/water-standard-card-sections';
 
 export const cmsTranslationSchema = z.object({
@@ -221,11 +226,11 @@ const waterGuidedCreateCmsSectionSchema = baseCreateCmsSectionSchema.superRefine
     }
 
     if (isGuidedWaterContactInfoSection(values.sectionKey)) {
-      if (countIncompleteContactInfoItems(translation.contentJson) > 0) {
+      if (countIncompleteContactInfoItems(translation.contentJson, true) > 0) {
         ctx.addIssue({
           code: 'custom',
           path: ['translations', lang, 'contentJson'],
-          message: 'Each contact item needs a title, value, and description.',
+          message: 'Each contact item needs a title, value, description, link, and action label.',
         });
       }
     }
@@ -236,6 +241,13 @@ const waterGuidedCreateCmsSectionSchema = baseCreateCmsSectionSchema.superRefine
           code: 'custom',
           path: ['translations', lang, 'contentJson'],
           message: 'Each office detail needs a title and at least one non-blank line.',
+        });
+      }
+      if (isContactOfficeAddressAndDirectionsIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Address Line 1, Address Line 2, and the Get Directions URL are all required.',
         });
       }
     }
@@ -301,7 +313,7 @@ const waterGuidedCreateCmsSectionSchema = baseCreateCmsSectionSchema.superRefine
     }
 
     if (isGuidedHowItWorksSection(values.sectionKey)) {
-      if (hasIncompleteHowItWorksSteps(translation.contentJson)) {
+      if (hasIncompleteHowItWorksItems(translation.contentJson)) {
         ctx.addIssue({
           code: 'custom',
           path: ['translations', lang, 'contentJson'],
@@ -350,6 +362,17 @@ const waterGuidedCreateCmsSectionSchema = baseCreateCmsSectionSchema.superRefine
           code: 'custom',
           path: ['translations', lang, 'contentJson'],
           message: 'Secondary button needs both text and a URL, or leave both blank.',
+        });
+      }
+    }
+
+    if (isGuidedWhoWeAreSection(values.sectionKey)) {
+      if (isWhoWeAreIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message:
+            'Add at least one description paragraph (no blanks) and exactly 3 complete cards.',
         });
       }
     }

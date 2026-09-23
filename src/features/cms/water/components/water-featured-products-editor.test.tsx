@@ -12,7 +12,7 @@ function renderFeaturedProducts(
   return render(
     <StructuredContentEditor
       sectionType="CARDS"
-      sectionKey="FEATURED_PRODUCTS"
+      sectionKey="home-featured-products"
       slug={slug}
       value={value}
       onChange={onChange}
@@ -149,7 +149,7 @@ describe('WATER Home FEATURED_PRODUCTS (via StructuredContentEditor)', () => {
     render(
       <StructuredContentEditor
         sectionType="FEATURES"
-        sectionKey="BENEFITS"
+        sectionKey="home-benefits"
         slug="water"
         value=""
         onChange={() => {}}
@@ -163,7 +163,7 @@ describe('WATER Home FEATURED_PRODUCTS (via StructuredContentEditor)', () => {
     render(
       <StructuredContentEditor
         sectionType="CUSTOM"
-        sectionKey="HOME_ABOUT_PREVIEW"
+        sectionKey="home-about"
         slug="water"
         value=""
         onChange={() => {}}

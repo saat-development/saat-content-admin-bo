@@ -12,7 +12,7 @@ function renderBenefits(
   return render(
     <StructuredContentEditor
       sectionType="FEATURES"
-      sectionKey="BENEFITS"
+      sectionKey="home-benefits"
       slug={slug}
       value={value}
       onChange={onChange}
@@ -172,17 +172,21 @@ describe('WATER Home BENEFITS (via StructuredContentEditor + StandardCardsEditor
     expect(parsed).not.toHaveProperty('features');
   });
 
-  it('does NOT dispatch the WATER Benefits editor for slug="wash", even with the same sectionKey', () => {
+  it('for slug="wash", dispatches WASH\'s own independent "home-benefits" config (not a WATER-editor leak) — both projects happen to use the same key string and itemLabel', () => {
     renderBenefits('', () => {}, 'wash');
 
-    expect(screen.queryByRole('button', { name: '+ Add Benefit' })).not.toBeInTheDocument();
+    // WASH has its own pre-existing "home-benefits" -> { itemLabel: 'Benefit' }
+    // entry (wash-standard-card-sections.ts), independent of WATER's. Both
+    // resolve through StandardCardsEditor, so the button text is identical —
+    // that's coincidence, not cross-project leakage.
+    expect(screen.getByRole('button', { name: '+ Add Benefit' })).toBeInTheDocument();
   });
 
-  it('other WATER sections (e.g. HOME_ABOUT_PREVIEW) still use their own editor, not this one', () => {
+  it('other WATER sections (e.g. home-about) still use their own editor, not this one', () => {
     render(
       <StructuredContentEditor
         sectionType="CUSTOM"
-        sectionKey="HOME_ABOUT_PREVIEW"
+        sectionKey="home-about"
         slug="water"
         value=""
         onChange={() => {}}

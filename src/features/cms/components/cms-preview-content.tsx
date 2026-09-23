@@ -27,6 +27,8 @@ import { isGuidedHeroSection } from '../wash/guided-wash-hero-sections';
 import { isGuidedWaterContactInfoSection } from '../water/guided-water-contact-info-sections';
 import { isGuidedWaterContactOfficeSection } from '../water/guided-water-contact-office-sections';
 import { isGuidedWaterHeroSection } from '../water/guided-water-hero-sections';
+import { normalizeGalleryImages } from '../water/gallery-images';
+import { resolveCanonicalWaterSectionKey } from '../water/water-sections';
 import { PUBLIC_LINK_OPTIONS } from '../lib/public-link-options';
 import type { CmsSectionDetail, LanguageCode } from '../types';
 import { isSecondaryButtonPairIncomplete } from '../shared/components/cta-secondary-button-editor';
@@ -157,6 +159,19 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
       cancelled = true;
     };
   }, [sectionId, project.code]);
+
+  // A WATER row still saved under an old (pre-rename) sectionKey is the
+  // same section as its new-key counterpart until the backend migration
+  // has actually run in this environment — canonicalize before dispatching
+  // Preview's guided layout, matching what the create-form duplicate check
+  // and the edit-form's load path already do. No-ops for WASH and for any
+  // already-canonical key.
+  const isWaterProject = slug === 'water';
+  const previewSectionKey = section
+    ? isWaterProject
+      ? resolveCanonicalWaterSectionKey(section.sectionKey)
+      : section.sectionKey
+    : undefined;
 
   const translation = section?.translations?.find((t) => t.language === language);
   const title = translation?.title ?? null;
@@ -367,7 +382,7 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
 
           <SectionTypePreview
             sectionType={section.sectionType}
-            sectionKey={section.sectionKey}
+            sectionKey={previewSectionKey}
             project={project}
             title={title}
             subtitle={subtitle}
@@ -559,36 +574,82 @@ export function SectionTypePreview({
       );
     }
 
-    case 'ABOUT':
+    case 'ABOUT': {
+      const rawDescriptions = Array.isArray(contentJson?.descriptions)
+        ? contentJson!.descriptions
+        : [];
+      const descriptions = rawDescriptions.filter(
+        (item): item is string => typeof item === 'string' && item.length > 0,
+      );
+      const rawCards = Array.isArray(contentJson?.cards) ? contentJson!.cards : [];
+      const cards = rawCards.filter(
+        (item): item is Record<string, string> =>
+          item != null && typeof item === 'object' && !Array.isArray(item),
+      );
+      const hasWhoWeAreShape = Boolean(descriptions.length > 0 || cards.length > 0);
+
       return (
-        <section
-          className="flex min-h-[400px] flex-col items-center gap-8 bg-white px-6 py-10 md:grid md:px-[54px] md:py-[52px]"
-          style={{ gridTemplateColumns: '.55fr .45fr' }}
-        >
-          <div>
-            {badge}
-            <h2 className="mt-4 text-[24px] leading-[1.15] tracking-tight text-[#173A52] md:text-[32px]">
-              {title || emptyLabel}
-            </h2>
-            {subtitle && (
-              <p className="mt-2 text-[13px] font-medium text-[#3D5066] md:text-[14px]">
-                {subtitle}
-              </p>
-            )}
-            {description && (
-              <p className="mt-3 max-w-[500px] text-[12px] leading-[1.7] text-[#5D6B82] md:text-[13px]">
-                {description}
-              </p>
-            )}
+        <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
+          <div
+            className="flex min-h-[300px] flex-col items-center gap-8 md:grid"
+            style={{ gridTemplateColumns: '.55fr .45fr' }}
+          >
+            <div>
+              {badge}
+              <h2 className="mt-4 text-[24px] leading-[1.15] tracking-tight text-[#173A52] md:text-[32px]">
+                {title || emptyLabel}
+              </h2>
+              {subtitle && (
+                <p className="mt-2 text-[13px] font-medium text-[#3D5066] md:text-[14px]">
+                  {subtitle}
+                </p>
+              )}
+              {description && (
+                <p className="mt-3 max-w-[500px] text-[12px] leading-[1.7] text-[#5D6B82] md:text-[13px]">
+                  {description}
+                </p>
+              )}
+              {descriptions.map((paragraph, i) => (
+                <p
+                  key={i}
+                  className="mt-3 max-w-[500px] text-[12px] leading-[1.7] text-[#5D6B82] md:text-[13px]"
+                >
+                  {paragraph}
+                </p>
+              ))}
+            </div>
+            <div className="flex h-[200px] items-center justify-center overflow-hidden rounded-xl bg-[#F2F4F7] text-[#98A2B3] md:h-[260px]">
+              <MediaImagePreview
+                src={mediaThumbSrc(primaryMedia)}
+                alt={primaryMedia?.originalFilename ?? ''}
+              />
+            </div>
           </div>
-          <div className="flex h-[200px] items-center justify-center overflow-hidden rounded-xl bg-[#F2F4F7] text-[#98A2B3] md:h-[260px]">
-            <MediaImagePreview
-              src={mediaThumbSrc(primaryMedia)}
-              alt={primaryMedia?.originalFilename ?? ''}
-            />
-          </div>
+
+          {hasWhoWeAreShape && (
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {cards.length > 0 ? (
+                cards.map((card, i) => (
+                  <div key={i} className="rounded-xl border border-[#E3E8EE] bg-white p-5">
+                    <div className="mb-2 size-8 rounded-lg bg-[#EAF8F1]" />
+                    <div className="text-[12px] font-semibold text-[#344054]">
+                      {typeof card.title === 'string' && card.title ? card.title : `Card ${i + 1}`}
+                    </div>
+                    <div className="mt-1 text-[10px] leading-[1.5] text-[#7B8797]">
+                      {typeof card.description === 'string' ? card.description : ''}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="col-span-full text-[11px] text-[#98A2B3] italic">
+                  No cards in contentJson. Add a cards array to populate.
+                </p>
+              )}
+            </div>
+          )}
         </section>
       );
+    }
 
     case 'INTRODUCTION':
       return (
@@ -678,7 +739,13 @@ export function SectionTypePreview({
             {items.length > 0 ? (
               items.map((item, i) => (
                 <div key={i} className="rounded-xl border border-[#E3E8EE] bg-white p-5">
-                  <div className="mb-2 size-8 rounded-lg bg-[#EAF8F1]" />
+                  {typeof item.letter === 'string' && item.letter ? (
+                    <div className="mb-2 flex size-8 items-center justify-center rounded-lg bg-[#EAF8F1] text-[11px] font-bold text-[#16865C]">
+                      {item.letter}
+                    </div>
+                  ) : (
+                    <div className="mb-2 size-8 rounded-lg bg-[#EAF8F1]" />
+                  )}
                   <div className="text-[12px] font-semibold text-[#344054]">
                     {typeof item.title === 'string' && item.title ? item.title : `Card ${i + 1}`}
                   </div>
@@ -803,6 +870,7 @@ export function SectionTypePreview({
               {items.length > 0 ? (
                 items.map((item, i) => {
                   const Icon = CONTACT_PREVIEW_ICONS[resolveContactPreviewIcon(item.icon, 'Phone')];
+                  const action = typeof item.action === 'string' ? item.action : '';
                   return (
                     <div
                       key={i}
@@ -823,6 +891,11 @@ export function SectionTypePreview({
                         <div className="mt-1 text-[10px] leading-[1.5] text-[#7B8797]">
                           {typeof item.description === 'string' ? item.description : ''}
                         </div>
+                        {action && (
+                          <div className="mt-1.5 text-[10px] font-bold text-[#0052CC]">
+                            {action}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -847,6 +920,12 @@ export function SectionTypePreview({
             detail != null && typeof detail === 'object' && !Array.isArray(detail),
         );
         const mapQuery = typeof contentJson?.mapQuery === 'string' ? contentJson.mapQuery : '';
+        const directionsUrl =
+          typeof contentJson?.directionsUrl === 'string' ? contentJson.directionsUrl : '';
+        const addressLine1 =
+          typeof contentJson?.addressLine1 === 'string' ? contentJson.addressLine1 : '';
+        const addressLine2 =
+          typeof contentJson?.addressLine2 === 'string' ? contentJson.addressLine2 : '';
         // Same embed URL construction as saatwash-fe's Contact.tsx — Preview
         // never generates or stores this, only builds it transiently to render.
         const mapEmbedSrc = mapQuery
@@ -862,6 +941,13 @@ export function SectionTypePreview({
               </h2>
               {subtitle && (
                 <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
+              )}
+              {(addressLine1 || addressLine2) && (
+                <p className="mt-2 text-[11px] leading-[1.6] text-[#5D6B82]">
+                  {addressLine1}
+                  {addressLine1 && addressLine2 && <br />}
+                  {addressLine2}
+                </p>
               )}
               <h3 className="mt-5 text-[11px] font-bold text-[#344054]">Office Details</h3>
               <div className="mt-2 space-y-3">
@@ -900,20 +986,27 @@ export function SectionTypePreview({
               </div>
             </div>
 
-            <div className="flex h-[220px] w-full flex-col overflow-hidden rounded-xl border border-[#E3E8EE] bg-[#F8FAFC] md:h-[260px]">
-              {mapEmbedSrc ? (
-                <iframe
-                  title="Map preview"
-                  src={mapEmbedSrc}
-                  className="size-full border-0"
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                />
-              ) : (
-                <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-4 text-center">
-                  <span className="text-[10px] font-semibold text-[#344054]">Map Query</span>
-                  <span className="text-[10px] text-[#98A2B3] italic">Not set</span>
-                </div>
+            <div className="flex flex-col gap-2.5">
+              <div className="flex h-[220px] w-full flex-col overflow-hidden rounded-xl border border-[#E3E8EE] bg-[#F8FAFC] md:h-[260px]">
+                {mapEmbedSrc ? (
+                  <iframe
+                    title="Map preview"
+                    src={mapEmbedSrc}
+                    className="size-full border-0"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                  />
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-4 text-center">
+                    <span className="text-[10px] font-semibold text-[#344054]">Map Query</span>
+                    <span className="text-[10px] text-[#98A2B3] italic">Not set</span>
+                  </div>
+                )}
+              </div>
+              {directionsUrl && (
+                <span className="inline-flex items-center justify-center rounded-lg bg-[#0052CC] px-4 py-2.5 text-center text-[10px] font-bold text-white">
+                  Get Directions
+                </span>
               )}
             </div>
           </section>
@@ -972,16 +1065,19 @@ export function SectionTypePreview({
 
     case 'STATS': {
       // IMPACT_STATS (ImpactStatsEditor) is currently the only STATS
-      // section: {titleHighlight, coverageText, closingText, stats:[...]}.
+      // section: {title2, coverage, closing, stats:[...]} — field names
+      // match ImpactSection.tsx's own contentJson reads directly (not the
+      // generic titleHighlight/coverageText/closingText convention used
+      // elsewhere), so this branch reads them directly rather than via
+      // getTitleHighlight.
       const rawStats = Array.isArray(contentJson?.stats) ? contentJson!.stats : [];
       const stats = rawStats.filter(
         (item): item is Record<string, string> =>
           item != null && typeof item === 'object' && !Array.isArray(item),
       );
-      const coverageText =
-        typeof contentJson?.coverageText === 'string' ? contentJson.coverageText : '';
-      const closingText =
-        typeof contentJson?.closingText === 'string' ? contentJson.closingText : '';
+      const title2 = typeof contentJson?.title2 === 'string' ? contentJson.title2 : '';
+      const coverageText = typeof contentJson?.coverage === 'string' ? contentJson.coverage : '';
+      const closingText = typeof contentJson?.closing === 'string' ? contentJson.closing : '';
 
       return (
         <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
@@ -989,7 +1085,7 @@ export function SectionTypePreview({
           <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
             <TitleWithHighlight
               title={title}
-              titleHighlight={getTitleHighlight(contentJson)}
+              titleHighlight={title2}
               accentColor={project.accent}
               emptyLabel={emptyLabel}
             />
@@ -1034,9 +1130,10 @@ export function SectionTypePreview({
     }
 
     case 'CUSTOM': {
-      if (Array.isArray(contentJson?.checklistItems)) {
-        // AboutPreviewEditor: HOME_ABOUT_PREVIEW, ABOUT_PURPOSE.
-        const checklistItems = contentJson!.checklistItems.filter(
+      if (Array.isArray(contentJson?.highlights)) {
+        // AboutPreviewEditor: home-about only (matches AboutSection.tsx's
+        // own contentJson.highlights read).
+        const highlights = contentJson!.highlights.filter(
           (item): item is string => typeof item === 'string' && item.trim() !== '',
         );
         return (
@@ -1054,8 +1151,8 @@ export function SectionTypePreview({
               </p>
             )}
             <ul className="mt-4 space-y-1.5">
-              {checklistItems.length > 0 ? (
-                checklistItems.map((item, i) => (
+              {highlights.length > 0 ? (
+                highlights.map((item, i) => (
                   <li key={i} className="flex items-start gap-2 text-[12px] text-[#344054]">
                     <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#0052CC]" />
                     {item}
@@ -1063,7 +1160,7 @@ export function SectionTypePreview({
                 ))
               ) : (
                 <p className="text-[11px] text-[#98A2B3] italic">
-                  No checklist items in contentJson. Add a checklistItems array to populate.
+                  No highlights in contentJson. Add a highlights array to populate.
                 </p>
               )}
             </ul>
@@ -1072,9 +1169,17 @@ export function SectionTypePreview({
       }
 
       if (typeof contentJson?.mission === 'string' || typeof contentJson?.vision === 'string') {
-        // MissionVisionEditor: ABOUT_MISSION_VISION.
+        // MissionVisionEditor: about-mission-vision.
         const mission = typeof contentJson?.mission === 'string' ? contentJson.mission : '';
         const vision = typeof contentJson?.vision === 'string' ? contentJson.vision : '';
+        const missionTitle =
+          typeof contentJson?.missionTitle === 'string' ? contentJson.missionTitle : '';
+        const missionLabel =
+          typeof contentJson?.missionLabel === 'string' ? contentJson.missionLabel : '';
+        const visionTitle =
+          typeof contentJson?.visionTitle === 'string' ? contentJson.visionTitle : '';
+        const visionLabel =
+          typeof contentJson?.visionLabel === 'string' ? contentJson.visionLabel : '';
         return (
           <section className="grid grid-cols-1 gap-6 bg-white px-6 py-10 md:grid-cols-2 md:px-[54px] md:py-[52px]">
             {badge}
@@ -1084,13 +1189,27 @@ export function SectionTypePreview({
               </h2>
             </div>
             <div className="rounded-xl border border-[#E3E8EE] bg-[#FBFCFD] p-5">
-              <div className="text-[11px] font-bold text-[#344054]">Mission</div>
+              {missionLabel && (
+                <div className="text-[9px] font-bold tracking-wide text-[#16865C] uppercase">
+                  {missionLabel}
+                </div>
+              )}
+              <div className="mt-1 text-[13px] font-bold text-[#344054]">
+                {missionTitle || 'Mission'}
+              </div>
               <p className="mt-1.5 text-[12px] leading-[1.6] text-[#5D6B82]">
                 {mission || <span className="text-[#98A2B3] italic">Not set</span>}
               </p>
             </div>
             <div className="rounded-xl border border-[#E3E8EE] bg-[#FBFCFD] p-5">
-              <div className="text-[11px] font-bold text-[#344054]">Vision</div>
+              {visionLabel && (
+                <div className="text-[9px] font-bold tracking-wide text-[#16865C] uppercase">
+                  {visionLabel}
+                </div>
+              )}
+              <div className="mt-1 text-[13px] font-bold text-[#344054]">
+                {visionTitle || 'Vision'}
+              </div>
               <p className="mt-1.5 text-[12px] leading-[1.6] text-[#5D6B82]">
                 {vision || <span className="text-[#98A2B3] italic">Not set</span>}
               </p>
@@ -1100,18 +1219,21 @@ export function SectionTypePreview({
       }
 
       if (Array.isArray(contentJson?.testimonials)) {
-        // TestimonialsEditor: TESTIMONIALS.
+        // TestimonialsEditor: TESTIMONIALS — matches TestimonialsSection.tsx's
+        // own contentJson.title2 read (not the generic titleHighlight key).
         const testimonials = contentJson!.testimonials.filter(
           (item): item is Record<string, string> =>
             item != null && typeof item === 'object' && !Array.isArray(item),
         );
+        const testimonialsTitle2 =
+          typeof contentJson?.title2 === 'string' ? contentJson.title2 : '';
         return (
           <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
             {badge}
             <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
               <TitleWithHighlight
                 title={title}
-                titleHighlight={getTitleHighlight(contentJson)}
+                titleHighlight={testimonialsTitle2}
                 accentColor={project.accent}
                 emptyLabel={emptyLabel}
               />
@@ -1148,7 +1270,7 @@ export function SectionTypePreview({
         Array.isArray(contentJson?.supportedBy) ||
         Array.isArray(contentJson?.strategicPartners)
       ) {
-        // PartnersEditor: PARTNERS_LOGOS, ABOUT_PARTNER.
+        // PartnersEditor: home-partners, about-partner.
         const groups: { label: string; partners: Record<string, string>[] }[] = [
           {
             label: 'Supported By',
@@ -1171,6 +1293,9 @@ export function SectionTypePreview({
         ];
         const partnersClosingText =
           typeof contentJson?.closingText === 'string' ? contentJson.closingText : '';
+        // Matches PartnersSection.tsx's own contentJson.title2 read (not the
+        // generic titleHighlight key) — closingText itself was NOT renamed.
+        const partnersTitle2 = typeof contentJson?.title2 === 'string' ? contentJson.title2 : '';
 
         return (
           <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
@@ -1178,7 +1303,7 @@ export function SectionTypePreview({
             <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
               <TitleWithHighlight
                 title={title}
-                titleHighlight={getTitleHighlight(contentJson)}
+                titleHighlight={partnersTitle2}
                 accentColor={project.accent}
                 emptyLabel={emptyLabel}
               />
@@ -1235,10 +1360,11 @@ export function SectionTypePreview({
         );
       }
 
-      if (Array.isArray(contentJson?.images)) {
-        // GalleryEditor: ABOUT_GALLERY.
-        const images = contentJson!.images.filter(
-          (item): item is string => typeof item === 'string' && item.trim() !== '',
+      if (Array.isArray(contentJson?.items)) {
+        // StandardCardsEditor under a CUSTOM sectionType: about-purpose.
+        const items = contentJson!.items.filter(
+          (item): item is Record<string, string> =>
+            item != null && typeof item === 'object' && !Array.isArray(item),
         );
         return (
           <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
@@ -1246,22 +1372,84 @@ export function SectionTypePreview({
             <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
               {title || emptyLabel}
             </h2>
-            <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {images.length > 0 ? (
-                images.map((src, i) => (
-                  <div key={i} className="aspect-square overflow-hidden rounded-lg bg-[#F2F4F7]">
-                    <MediaImagePreview
-                      src={resolvePublicMediaUrl(src)}
-                      alt={`Gallery image ${i + 1}`}
-                    />
+            {subtitle && (
+              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
+            )}
+            {description && (
+              <p className="mt-3 max-w-[560px] text-[12px] leading-[1.7] text-[#5D6B82]">
+                {description}
+              </p>
+            )}
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+              {items.length > 0 ? (
+                items.map((item, i) => (
+                  <div key={i} className="rounded-xl border border-[#E3E8EE] bg-white p-5">
+                    <div className="mb-2 size-8 rounded-lg bg-[#EAF8F1]" />
+                    <div className="text-[12px] font-semibold text-[#344054]">
+                      {typeof item.title === 'string' && item.title ? item.title : `Card ${i + 1}`}
+                    </div>
+                    <div className="mt-1 text-[10px] leading-[1.5] text-[#7B8797]">
+                      {typeof item.description === 'string' ? item.description : ''}
+                    </div>
                   </div>
                 ))
               ) : (
                 <p className="col-span-full text-[11px] text-[#98A2B3] italic">
-                  No images in contentJson. Add an images array to populate.
+                  No cards in contentJson. Add an items array to populate.
                 </p>
               )}
             </div>
+          </section>
+        );
+      }
+
+      if (Array.isArray(contentJson?.images)) {
+        // Reuses GalleryEditor's own normalizeGalleryImages() so a legacy
+        // plain-string images array (the shape before the object-array
+        // rework) renders here the same way it already does in the editor,
+        // instead of being silently filtered out.
+        const images = normalizeGalleryImages(contentJson!.images);
+        const hasAnyImage = images.some((image) => image.image.trim() !== '');
+        return (
+          <section className="bg-white px-6 py-10 md:px-[54px] md:py-[52px]">
+            {badge}
+            <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
+              {title || emptyLabel}
+            </h2>
+            {subtitle && (
+              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
+            )}
+            {hasAnyImage ? (
+              <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {images.map((image, i) => {
+                  const imageTitle = image.title;
+                  const imageDescription = image.description;
+                  const imageAlt = image.alt || `Gallery image ${i + 1}`;
+                  return (
+                    <div
+                      key={i}
+                      className="relative aspect-square overflow-hidden rounded-lg bg-[#F2F4F7]"
+                    >
+                      <MediaImagePreview src={resolvePublicMediaUrl(image.image)} alt={imageAlt} />
+                      {(imageTitle || imageDescription) && (
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2">
+                          {imageTitle && (
+                            <p className="text-[10px] font-bold text-white">{imageTitle}</p>
+                          )}
+                          {imageDescription && (
+                            <p className="text-[9px] text-white/85">{imageDescription}</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="mt-6 text-[11px] text-[#98A2B3] italic">
+                No images in contentJson. Add an images array to populate.
+              </p>
+            )}
           </section>
         );
       }

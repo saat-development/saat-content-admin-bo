@@ -54,20 +54,20 @@ function buttonUrlError(result: ReturnType<typeof waterSchema.safeParse>): strin
 describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guided content could be saved)', () => {
   it('an entirely untouched KM translation is never validated (matches existing WASH behavior)', () => {
     const result = waterSchema.safeParse(
-      values({ page: 'Contact', sectionType: 'CONTACT', sectionKey: 'CONTACT_INFO' }),
+      values({ page: 'Contact', sectionType: 'CONTACT', sectionKey: 'contact-info' }),
     );
     // EN has a title but empty contentJson/items — this alone should not
     // pollute KM's independent, still-empty translation.
     expect(result.success).toBe(true);
   });
 
-  describe('CONTACT_INFO — items need icon/title/value/description', () => {
+  describe('CONTACT_INFO — items need icon/title/value/description/link/action', () => {
     it('rejects an item missing value and description', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'Contact',
           sectionType: 'CONTACT',
-          sectionKey: 'CONTACT_INFO',
+          sectionKey: 'contact-info',
           contentJson: JSON.stringify({
             items: [{ icon: 'Phone', title: 'Call Us', value: '', description: '' }],
           }),
@@ -75,7 +75,31 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
       );
       expect(result.success).toBe(false);
       expect(contentJsonError(result)).toBe(
-        'Each contact item needs a title, value, and description.',
+        'Each contact item needs a title, value, description, link, and action label.',
+      );
+    });
+
+    it('rejects an otherwise-complete item missing href/action', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Contact',
+          sectionType: 'CONTACT',
+          sectionKey: 'contact-info',
+          contentJson: JSON.stringify({
+            items: [
+              {
+                icon: 'Phone',
+                title: 'Call Us',
+                value: '+855 12 345 678',
+                description: 'Mon-Sat, 8am-6pm',
+              },
+            ],
+          }),
+        }),
+      );
+      expect(result.success).toBe(false);
+      expect(contentJsonError(result)).toBe(
+        'Each contact item needs a title, value, description, link, and action label.',
       );
     });
 
@@ -84,7 +108,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Contact',
           sectionType: 'CONTACT',
-          sectionKey: 'CONTACT_INFO',
+          sectionKey: 'contact-info',
           contentJson: JSON.stringify({
             items: [
               {
@@ -92,6 +116,8 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
                 title: 'Call Us',
                 value: '+855 12 345 678',
                 description: 'Mon-Sat, 8am-6pm',
+                href: 'tel:+85512345678',
+                action: 'Call Now',
               },
             ],
           }),
@@ -107,7 +133,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Contact',
           sectionType: 'CONTACT',
-          sectionKey: 'CONTACT_LOCATION',
+          sectionKey: 'contact-location',
           contentJson: JSON.stringify({
             details: [{ icon: 'MapPin', title: 'Main Office', lines: [] }],
           }),
@@ -119,14 +145,34 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
       );
     });
 
-    it('accepts a fully-filled office detail', () => {
+    it('rejects an otherwise-complete detail missing the address/directions fields', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'Contact',
           sectionType: 'CONTACT',
-          sectionKey: 'CONTACT_LOCATION',
+          sectionKey: 'contact-location',
           contentJson: JSON.stringify({
             details: [{ icon: 'MapPin', title: 'Main Office', lines: ['Phnom Penh'] }],
+          }),
+        }),
+      );
+      expect(result.success).toBe(false);
+      expect(contentJsonError(result)).toBe(
+        'Address Line 1, Address Line 2, and the Get Directions URL are all required.',
+      );
+    });
+
+    it('accepts a fully-filled office detail plus address/directions fields', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Contact',
+          sectionType: 'CONTACT',
+          sectionKey: 'contact-location',
+          contentJson: JSON.stringify({
+            details: [{ icon: 'MapPin', title: 'Main Office', lines: ['Phnom Penh'] }],
+            addressLine1: 'SAAT R&D Center',
+            addressLine2: 'Phnom Penh, Cambodia',
+            directionsUrl: 'https://maps.app.goo.gl/xyz',
           }),
         }),
       );
@@ -140,7 +186,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'About',
           sectionType: 'CARDS',
-          sectionKey: 'ABOUT_CORE_VALUE',
+          sectionKey: 'about-core-value',
           contentJson: JSON.stringify({
             items: [{ title: 'Proven Track Record', description: '' }],
           }),
@@ -155,7 +201,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'About',
           sectionType: 'CARDS',
-          sectionKey: 'ABOUT_CORE_VALUE',
+          sectionKey: 'about-core-value',
           contentJson: JSON.stringify({
             items: [{ title: 'Proven Track Record', description: '50,000+ families.' }],
           }),
@@ -171,7 +217,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'CUSTOM',
-          sectionKey: 'TESTIMONIALS',
+          sectionKey: 'home-testimonials',
           contentJson: JSON.stringify({
             testimonials: [{ message: 'Great service', name: '', role: '' }],
           }),
@@ -186,7 +232,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'CUSTOM',
-          sectionKey: 'TESTIMONIALS',
+          sectionKey: 'home-testimonials',
           contentJson: JSON.stringify({
             testimonials: [
               { message: 'Best water solution.', name: 'Sokha Chan', role: 'Shop Owner' },
@@ -204,7 +250,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'STATS',
-          sectionKey: 'IMPACT_STATS',
+          sectionKey: 'home-impact',
           contentJson: JSON.stringify({ stats: [{ value: '100%', label: '', description: '' }] }),
         }),
       );
@@ -217,7 +263,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'STATS',
-          sectionKey: 'IMPACT_STATS',
+          sectionKey: 'home-impact',
           contentJson: JSON.stringify({
             stats: [{ value: '100%', label: 'Positive Impact', description: 'Every kiosk' }],
           }),
@@ -233,7 +279,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'HERO',
-          sectionKey: 'HERO',
+          sectionKey: 'home-hero',
           contentJson: JSON.stringify({
             images: ['', '/hero.png'],
             stats: [
@@ -253,7 +299,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'HERO',
-          sectionKey: 'HERO',
+          sectionKey: 'home-hero',
           contentJson: JSON.stringify({
             images: ['/hero.png'],
             stats: [{ title: 'Smart', description: 'Technology' }],
@@ -269,7 +315,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'HERO',
-          sectionKey: 'HERO',
+          sectionKey: 'home-hero',
           contentJson: JSON.stringify({
             images: ['/hero.png'],
             stats: [
@@ -293,7 +339,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'HERO',
-          sectionKey: 'HERO',
+          sectionKey: 'home-hero',
           contentJson: JSON.stringify({
             images: ['/hero.png'],
             stats: [
@@ -314,7 +360,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'HERO',
-          sectionKey: 'HERO',
+          sectionKey: 'home-hero',
           contentJson: JSON.stringify({
             images: ['/hero.png'],
             stats: [
@@ -335,9 +381,9 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'FEATURES',
-          sectionKey: 'HOW_IT_WORKS',
+          sectionKey: 'home-how-it-works',
           contentJson: JSON.stringify({
-            steps: [{ title: 'Choose Your Solution', description: '' }],
+            items: [{ title: 'Choose Your Solution', description: '' }],
           }),
         }),
       );
@@ -350,9 +396,9 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'FEATURES',
-          sectionKey: 'HOW_IT_WORKS',
+          sectionKey: 'home-how-it-works',
           contentJson: JSON.stringify({
-            steps: [
+            items: [
               { title: 'Choose Your Solution', description: 'Pick a plan.' },
               { title: 'Book Installation', description: 'Within 48 hours.' },
               { title: 'Enjoy Clean Water', description: 'Immediately.' },
@@ -364,38 +410,78 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
     });
   });
 
-  describe('ABOUT_GALLERY — reject blank image entries', () => {
-    it('rejects a blank image mixed with a real one', () => {
+  describe('ABOUT_GALLERY — reject partially-filled images (unbounded repeatable list)', () => {
+    it('rejects an image with an image URL but no alt/title/description', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'About',
           sectionType: 'CUSTOM',
-          sectionKey: 'ABOUT_GALLERY',
-          contentJson: JSON.stringify({ images: ['/gallery-1.png', ''] }),
+          sectionKey: 'about-gallery',
+          contentJson: JSON.stringify({
+            images: [{ image: '/gallery-1.png', alt: '', title: '', description: '' }],
+          }),
         }),
       );
       expect(result.success).toBe(false);
       expect(contentJsonError(result)).toBe('Remove blank gallery images, or fill them in.');
     });
 
-    it('accepts a fully-filled image list', () => {
+    it('accepts a fully-filled image', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'About',
           sectionType: 'CUSTOM',
-          sectionKey: 'ABOUT_GALLERY',
-          contentJson: JSON.stringify({ images: ['/gallery-1.png', '/gallery-2.png'] }),
+          sectionKey: 'about-gallery',
+          contentJson: JSON.stringify({
+            images: [
+              { image: '/gallery-1.png', alt: 'Main', title: 'Our Story', description: 'D' },
+            ],
+          }),
         }),
       );
       expect(result.success).toBe(true);
     });
 
-    it('accepts an entirely empty image list', () => {
+    it('accepts more than 4 fully-filled images (unbounded list)', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'About',
           sectionType: 'CUSTOM',
-          sectionKey: 'ABOUT_GALLERY',
+          sectionKey: 'about-gallery',
+          contentJson: JSON.stringify({
+            images: Array.from({ length: 5 }, (_, i) => ({
+              image: `/gallery-${i}.png`,
+              alt: `Alt ${i}`,
+              title: `Title ${i}`,
+              description: `Desc ${i}`,
+            })),
+          }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('rejects an entirely blank image entry (added but never filled in)', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'About',
+          sectionType: 'CUSTOM',
+          sectionKey: 'about-gallery',
+          contentJson: JSON.stringify({
+            images: [{ image: '', alt: '', title: '', description: '' }],
+          }),
+        }),
+      );
+      expect(result.success).toBe(false);
+      expect(contentJsonError(result)).toBe('Remove blank gallery images, or fill them in.');
+    });
+
+    it('accepts an empty images array (not yet filled in)', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'About',
+          sectionType: 'CUSTOM',
+          sectionKey: 'about-gallery',
           contentJson: JSON.stringify({ images: [] }),
         }),
       );
@@ -409,7 +495,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'CARDS',
-          sectionKey: 'FEATURED_PRODUCTS',
+          sectionKey: 'home-featured-products',
           contentJson: JSON.stringify({ productIds: ['product-001', ''] }),
         }),
       );
@@ -422,7 +508,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'CARDS',
-          sectionKey: 'FEATURED_PRODUCTS',
+          sectionKey: 'home-featured-products',
           contentJson: JSON.stringify({ productIds: ['product-001', 'product-002'] }),
         }),
       );
@@ -436,7 +522,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Contact',
           sectionType: 'HERO',
-          sectionKey: 'CONTACT_HERO',
+          sectionKey: 'contact-hero',
           buttonText: 'Chat With Us',
           buttonUrl: '',
         }),
@@ -450,7 +536,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Contact',
           sectionType: 'HERO',
-          sectionKey: 'CONTACT_HERO',
+          sectionKey: 'contact-hero',
           buttonText: '',
           buttonUrl: '/contact',
         }),
@@ -464,7 +550,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Contact',
           sectionType: 'HERO',
-          sectionKey: 'CONTACT_HERO',
+          sectionKey: 'contact-hero',
           buttonText: 'Chat With Us',
           buttonUrl: '/contact',
         }),
@@ -474,13 +560,13 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
 
     it('accepts leaving the primary button entirely blank', () => {
       const result = waterSchema.safeParse(
-        values({ page: 'Contact', sectionType: 'HERO', sectionKey: 'CONTACT_HERO' }),
+        values({ page: 'Contact', sectionType: 'HERO', sectionKey: 'contact-hero' }),
       );
       expect(result.success).toBe(true);
     });
 
     it("rejects HOME_CTA/ABOUT_CTA/CONTACT_CTA's secondary button when only one half is filled", () => {
-      for (const sectionKey of ['HOME_CTA', 'ABOUT_CTA', 'CONTACT_CTA']) {
+      for (const sectionKey of ['home-cta', 'about-cta', 'contact-cta']) {
         const result = waterSchema.safeParse(
           values({
             page: 'Home',
@@ -500,7 +586,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
     });
 
     it("accepts HOME_CTA/ABOUT_CTA/CONTACT_CTA's secondary button when fully filled", () => {
-      for (const sectionKey of ['HOME_CTA', 'ABOUT_CTA', 'CONTACT_CTA']) {
+      for (const sectionKey of ['home-cta', 'about-cta', 'contact-cta']) {
         const result = waterSchema.safeParse(
           values({
             page: 'Home',
@@ -517,42 +603,76 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
     });
   });
 
-  describe('ABOUT_MISSION_VISION — both Mission and Vision are required', () => {
-    it('rejects when Vision is blank', () => {
+  describe('ABOUT_MISSION_VISION — all six fields (body, title, label per side) are required', () => {
+    it('rejects when Vision body is blank', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'About',
           sectionType: 'CUSTOM',
-          sectionKey: 'ABOUT_MISSION_VISION',
-          contentJson: JSON.stringify({ mission: 'Eliminate water insecurity.', vision: '' }),
+          sectionKey: 'about-mission-vision',
+          contentJson: JSON.stringify({
+            mission: 'Eliminate water insecurity.',
+            missionTitle: 'MT',
+            missionLabel: 'ML',
+            vision: '',
+            visionTitle: 'VT',
+            visionLabel: 'VL',
+          }),
         }),
       );
       expect(result.success).toBe(false);
       expect(contentJsonError(result)).toBe('Both Mission and Vision are required.');
     });
 
-    it('rejects when Mission is blank', () => {
+    it('rejects when Mission body is blank', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'About',
           sectionType: 'CUSTOM',
-          sectionKey: 'ABOUT_MISSION_VISION',
-          contentJson: JSON.stringify({ mission: '', vision: 'Clean water for all.' }),
+          sectionKey: 'about-mission-vision',
+          contentJson: JSON.stringify({
+            mission: '',
+            missionTitle: 'MT',
+            missionLabel: 'ML',
+            vision: 'Clean water for all.',
+            visionTitle: 'VT',
+            visionLabel: 'VL',
+          }),
         }),
       );
       expect(result.success).toBe(false);
       expect(contentJsonError(result)).toBe('Both Mission and Vision are required.');
     });
 
-    it('accepts when both are filled', () => {
+    it('rejects when body text is filled but title/label are missing', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'About',
           sectionType: 'CUSTOM',
-          sectionKey: 'ABOUT_MISSION_VISION',
+          sectionKey: 'about-mission-vision',
           contentJson: JSON.stringify({
             mission: 'Eliminate water insecurity.',
             vision: 'Clean water for all.',
+          }),
+        }),
+      );
+      expect(result.success).toBe(false);
+      expect(contentJsonError(result)).toBe('Both Mission and Vision are required.');
+    });
+
+    it('accepts when all six fields are filled', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'About',
+          sectionType: 'CUSTOM',
+          sectionKey: 'about-mission-vision',
+          contentJson: JSON.stringify({
+            mission: 'Eliminate water insecurity.',
+            missionTitle: 'Eliminating Water Insecurity',
+            missionLabel: 'MISSION',
+            vision: 'Clean water for all.',
+            visionTitle: 'Clean Water For Every Household',
+            visionLabel: 'VISION',
           }),
         }),
       );
@@ -566,7 +686,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'CUSTOM',
-          sectionKey: 'PARTNERS_LOGOS',
+          sectionKey: 'home-partners',
           contentJson: JSON.stringify({
             supportedBy: [{ name: '', description: 'Ministry', logoUrl: '' }],
             strategicPartners: [],
@@ -582,7 +702,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'About',
           sectionType: 'CUSTOM',
-          sectionKey: 'ABOUT_PARTNER',
+          sectionKey: 'about-partner',
           contentJson: JSON.stringify({
             supportedBy: [],
             strategicPartners: [{ name: '', description: '', logoUrl: '' }],
@@ -598,7 +718,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
         values({
           page: 'Home',
           sectionType: 'CUSTOM',
-          sectionKey: 'PARTNERS_LOGOS',
+          sectionKey: 'home-partners',
           contentJson: JSON.stringify({
             supportedBy: [{ name: 'MAFF', description: '', logoUrl: '' }],
             strategicPartners: [{ name: 'MFP', description: '', logoUrl: '' }],
@@ -609,14 +729,14 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
     });
   });
 
-  describe('AboutPreviewEditor (HOME_ABOUT_PREVIEW, ABOUT_PURPOSE) — reject blank checklist items', () => {
+  describe('AboutPreviewEditor (HOME_ABOUT_PREVIEW only) — reject blank checklist items', () => {
     it('rejects a blank checklist item mixed with a real one', () => {
       const result = waterSchema.safeParse(
         values({
-          page: 'About',
+          page: 'Home',
           sectionType: 'CUSTOM',
-          sectionKey: 'ABOUT_PURPOSE',
-          contentJson: JSON.stringify({ checklistItems: ['Locally owned', ''] }),
+          sectionKey: 'home-about',
+          contentJson: JSON.stringify({ highlights: ['Locally owned', ''] }),
         }),
       );
       expect(result.success).toBe(false);
@@ -626,10 +746,127 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
     it('accepts fully-filled checklist items', () => {
       const result = waterSchema.safeParse(
         values({
+          page: 'Home',
+          sectionType: 'CUSTOM',
+          sectionKey: 'home-about',
+          contentJson: JSON.stringify({ highlights: ['Locally owned', 'ISO-certified'] }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+  });
+
+  describe('ABOUT_PURPOSE — moved to StandardCardsEditor (3-card grid), not AboutPreviewEditor', () => {
+    it('rejects a card missing description', () => {
+      const result = waterSchema.safeParse(
+        values({
           page: 'About',
           sectionType: 'CUSTOM',
-          sectionKey: 'ABOUT_PURPOSE',
-          contentJson: JSON.stringify({ checklistItems: ['Locally owned', 'ISO-certified'] }),
+          sectionKey: 'about-purpose',
+          contentJson: JSON.stringify({ items: [{ title: 'Simpler', description: '' }] }),
+        }),
+      );
+      expect(result.success).toBe(false);
+      expect(contentJsonError(result)).toBe('Each item needs a title and description.');
+    });
+
+    it('accepts fully-filled cards', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'About',
+          sectionType: 'CUSTOM',
+          sectionKey: 'about-purpose',
+          contentJson: JSON.stringify({
+            items: [{ title: 'Simpler', description: 'One tap, clean water.' }],
+          }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+  });
+
+  describe('ABOUT_WHO_WE_ARE — needs at least 1 description paragraph and exactly 3 complete cards', () => {
+    it('rejects when descriptions is empty but cards are set', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'About',
+          sectionType: 'ABOUT',
+          sectionKey: 'about-who-we-are',
+          contentJson: JSON.stringify({
+            descriptions: [],
+            cards: [
+              { icon: 'Building2', title: 'Cambodia-Based', description: 'D1' },
+              { icon: 'Lightbulb', title: 'Smart Innovation', description: 'D2' },
+              { icon: 'Users', title: 'Creating Opportunities', description: 'D3' },
+            ],
+          }),
+        }),
+      );
+      expect(result.success).toBe(false);
+      expect(contentJsonError(result)).toBe(
+        'Add at least one description paragraph (no blanks) and exactly 3 complete cards.',
+      );
+    });
+
+    it('rejects when a descriptions entry is blank', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'About',
+          sectionType: 'ABOUT',
+          sectionKey: 'about-who-we-are',
+          contentJson: JSON.stringify({ descriptions: ['Second paragraph.', ''] }),
+        }),
+      );
+      expect(result.success).toBe(false);
+      expect(contentJsonError(result)).toBe(
+        'Add at least one description paragraph (no blanks) and exactly 3 complete cards.',
+      );
+    });
+
+    it('accepts descriptions plus 3 complete cards', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'About',
+          sectionType: 'ABOUT',
+          sectionKey: 'about-who-we-are',
+          contentJson: JSON.stringify({
+            descriptions: ['Second paragraph.', 'Third paragraph.'],
+            cards: [
+              { icon: 'Building2', title: 'Cambodia-Based', description: 'D1' },
+              { icon: 'Lightbulb', title: 'Smart Innovation', description: 'D2' },
+              { icon: 'Users', title: 'Creating Opportunities', description: 'D3' },
+            ],
+          }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('accepts more than 2 descriptions plus 3 complete cards (unbounded list)', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'About',
+          sectionType: 'ABOUT',
+          sectionKey: 'about-who-we-are',
+          contentJson: JSON.stringify({
+            descriptions: ['P2', 'P3', 'P4', 'P5'],
+            cards: [
+              { icon: 'Building2', title: 'Cambodia-Based', description: 'D1' },
+              { icon: 'Lightbulb', title: 'Smart Innovation', description: 'D2' },
+              { icon: 'Users', title: 'Creating Opportunities', description: 'D3' },
+            ],
+          }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('accepts a completely untouched (blank) section', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'About',
+          sectionType: 'ABOUT',
+          sectionKey: 'about-who-we-are',
         }),
       );
       expect(result.success).toBe(true);
@@ -640,7 +877,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
     const blank = {
       page: 'Home',
       sectionType: 'CUSTOM',
-      sectionKey: 'TESTIMONIALS',
+      sectionKey: 'home-testimonials',
       displayOrder: 0,
       translations: { EN: { ...EMPTY_TRANSLATION }, KM: { ...EMPTY_TRANSLATION } },
     };

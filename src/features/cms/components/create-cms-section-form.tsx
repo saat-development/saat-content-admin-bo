@@ -39,6 +39,7 @@ import { getWashSectionsForPage, isWashPageKey, WASH_PAGE_OPTIONS } from '../was
 import {
   getWaterSectionsForPage,
   isWaterPageKey,
+  resolveCanonicalWaterSectionKey,
   WATER_PAGE_OPTIONS,
 } from '../water/water-sections';
 import { ButtonLinkField } from '../shared/components/button-link-field';
@@ -149,10 +150,15 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
       hasGuidedSections &&
       ((isWashProject && isWashPageKey(page)) || (isWaterProject && isWaterPageKey(page))),
   });
-  const existingSectionKeys = useMemo(
-    () => new Set((existingSectionsForPage?.data ?? []).map((s) => s.sectionKey)),
-    [existingSectionsForPage],
-  );
+  const existingSectionKeys = useMemo(() => {
+    const rawKeys = (existingSectionsForPage?.data ?? []).map((s) => s.sectionKey);
+    // A WATER row saved under an old (pre-rename) sectionKey is the same
+    // section as its new-key counterpart until the backend migration has
+    // run in this environment — canonicalize so an admin can't create a
+    // "home-featured-products" duplicate while real content still sits
+    // under "FEATURED_PRODUCTS", etc.
+    return new Set(isWaterProject ? rawKeys.map(resolveCanonicalWaterSectionKey) : rawKeys);
+  }, [existingSectionsForPage, isWaterProject]);
 
   useEffect(() => {
     if (!hasGuidedSections) return;

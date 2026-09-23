@@ -1,6 +1,6 @@
 export const GUIDED_PARTNERS_SECTION_KEYS: ReadonlySet<string> = new Set([
-  'PARTNERS_LOGOS',
-  'ABOUT_PARTNER',
+  'home-partners',
+  'about-partner',
 ]);
 
 export function isGuidedPartnersSection(sectionKey: string): boolean {

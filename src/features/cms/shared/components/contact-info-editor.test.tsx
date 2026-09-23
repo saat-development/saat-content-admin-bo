@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { countIncompleteContactInfoItems } from './contact-info-editor';
 import { StructuredContentEditor } from './structured-content-editor';
 
 function renderContactInfo(value: string, onChange: (value: string) => void) {
@@ -234,5 +235,123 @@ describe('ContactInfoEditor (via StructuredContentEditor + sectionKey "contact-i
     const textarea = screen.getByRole('textbox');
     expect(textarea).toHaveValue(JSON.stringify({ details: [{ title: 'A' }] }));
     expect(screen.queryByRole('button', { name: /\+ Add/ })).not.toBeInTheDocument();
+  });
+});
+
+function renderWaterContactInfo(value: string, onChange: (value: string) => void) {
+  return render(
+    <StructuredContentEditor
+      sectionType="CONTACT"
+      sectionKey="contact-info"
+      slug="water"
+      value={value}
+      onChange={onChange}
+    />,
+  );
+}
+
+describe('ContactInfoEditor — Water CONTACT_INFO adds Link/Action Label fields', () => {
+  it('renders Link and Action Label fields for Water', () => {
+    renderWaterContactInfo(
+      JSON.stringify({
+        items: [{ icon: 'Phone', title: 'Call Us', value: 'X', description: 'Y' }],
+      }),
+      vi.fn(),
+    );
+
+    expect(screen.getByLabelText('Link')).toBeInTheDocument();
+    expect(screen.getByLabelText('Action Label')).toBeInTheDocument();
+  });
+
+  it('does NOT render Link/Action Label fields for WASH (same shared editor)', () => {
+    renderContactInfo(
+      JSON.stringify({ items: [{ icon: 'Phone', title: 'A', value: 'B', description: 'C' }] }),
+      vi.fn(),
+    );
+
+    expect(screen.queryByLabelText('Link')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Action Label')).not.toBeInTheDocument();
+  });
+
+  it('editing Link/Action Label updates that item', () => {
+    const onChange = vi.fn();
+    renderWaterContactInfo(
+      JSON.stringify({
+        items: [
+          { icon: 'Phone', title: 'Call Us', value: 'X', description: 'Y', href: '', action: '' },
+        ],
+      }),
+      onChange,
+    );
+
+    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'tel:+85512345678' } });
+    const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
+    expect(JSON.parse(lastCall).items[0].href).toBe('tel:+85512345678');
+
+    fireEvent.change(screen.getByLabelText('Action Label'), { target: { value: 'Call Now' } });
+    const finalCall = onChange.mock.calls.at(-1)?.[0] as string;
+    expect(JSON.parse(finalCall).items[0].action).toBe('Call Now');
+  });
+
+  it('a new Water Contact Item starts with blank href/action keys', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderWaterContactInfo(JSON.stringify({ items: [] }), onChange);
+
+    await user.click(screen.getByRole('button', { name: '+ Add Contact Item' }));
+
+    expect(onChange).toHaveBeenCalledWith(
+      JSON.stringify(
+        { items: [{ icon: '', title: '', value: '', description: '', href: '', action: '' }] },
+        null,
+        2,
+      ),
+    );
+  });
+
+  it('a new WASH Contact Item still has exactly 4 keys, unaffected', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderContactInfo(JSON.stringify({ items: [] }), onChange);
+
+    await user.click(screen.getByRole('button', { name: '+ Add Contact Item' }));
+
+    const [[savedJson]] = onChange.mock.calls;
+    expect(Object.keys(JSON.parse(savedJson).items[0]).sort()).toEqual([
+      'description',
+      'icon',
+      'title',
+      'value',
+    ]);
+  });
+});
+
+describe('countIncompleteContactInfoItems', () => {
+  const complete = { icon: 'Phone', title: 'T', value: 'V', description: 'D' };
+
+  it('does not require href/action by default (WASH)', () => {
+    expect(countIncompleteContactInfoItems(JSON.stringify({ items: [complete] }))).toBe(0);
+  });
+
+  it('requires href and action when requireLinks is true (Water)', () => {
+    expect(countIncompleteContactInfoItems(JSON.stringify({ items: [complete] }), true)).toBe(1);
+  });
+
+  it('is complete once href and action are both filled', () => {
+    expect(
+      countIncompleteContactInfoItems(
+        JSON.stringify({ items: [{ ...complete, href: 'tel:1', action: 'Call' }] }),
+        true,
+      ),
+    ).toBe(0);
+  });
+
+  it('is incomplete when only one of href/action is filled', () => {
+    expect(
+      countIncompleteContactInfoItems(
+        JSON.stringify({ items: [{ ...complete, href: 'tel:1', action: '' }] }),
+        true,
+      ),
+    ).toBe(1);
   });
 });

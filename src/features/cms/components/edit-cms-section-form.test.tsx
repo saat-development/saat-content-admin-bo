@@ -117,6 +117,24 @@ describe('EditCmsSectionForm', () => {
     expect(screen.getByText(/legacy\/custom section/i)).toBeInTheDocument();
   });
 
+  it('canonicalizes a WATER row still saved under its old (pre-rename) sectionKey on load, so the recognized guided editor still dispatches (regression: Codex finding — edit loading retained the old key unchanged)', async () => {
+    fetchCmsSectionByIdMock.mockResolvedValue({
+      ...baseSection,
+      project: 'WATER',
+      pageKey: 'Home',
+      sectionKey: 'FEATURED_PRODUCTS',
+      sectionType: 'CARDS',
+    });
+    renderForm('water');
+
+    // Recognized as a real WATER section (not the free-text "legacy/unknown"
+    // fallback), with the canonical key displayed and its guided editor
+    // (FeaturedProductsEditor) actually dispatched.
+    expect(await screen.findByText('Section Key: home-featured-products')).toBeInTheDocument();
+    expect(screen.queryByText(/legacy\/custom section/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Add Product' })).toBeInTheDocument();
+  });
+
   it('shows an error instead of the form when the section belongs to a different project', async () => {
     fetchCmsSectionByIdMock.mockResolvedValue({ ...baseSection, project: 'WATER' });
     renderForm();
@@ -219,15 +237,22 @@ describe('EditCmsSectionForm', () => {
       expect(screen.queryByLabelText(/section key/i)).not.toBeInTheDocument();
     });
 
-    it('slug="water" does NOT lock a section just because its sectionKey matches a WASH one', async () => {
-      fetchCmsSectionByIdMock.mockResolvedValue({ ...baseSection, project: 'WATER' });
+    it('slug="water" does NOT lock a section for a sectionKey that only exists in WASH\'s registry', async () => {
+      // "home-services" is a real WASH-only key (wash-standard-card-sections.ts,
+      // itemLabel "Service") that WATER's own registry has no entry for at
+      // all — unlike "home-hero"/"home-benefits"/etc., which both projects
+      // now legitimately share. For WATER, this key must stay a free,
+      // editable field rather than being recognized/locked as a curated section.
+      fetchCmsSectionByIdMock.mockResolvedValue({
+        ...baseSection,
+        project: 'WATER',
+        sectionKey: 'home-services',
+      });
       renderForm('water');
 
       expect(await screen.findByDisplayValue('Existing Title')).toBeInTheDocument();
-      // sectionKey is still "home-hero", but for WATER it must stay a free,
-      // editable field rather than being recognized/locked as a WASH section.
-      expect(screen.getByDisplayValue('home-hero')).toBeInTheDocument();
-      expect(screen.queryByText('Section Key: home-hero')).not.toBeInTheDocument();
+      expect(screen.getByDisplayValue('home-services')).toBeInTheDocument();
+      expect(screen.queryByText('Section Key: home-services')).not.toBeInTheDocument();
     });
 
     it('slug="water" never applies WASH guided validation even if sectionKey matches one', async () => {
@@ -270,7 +295,7 @@ describe('EditCmsSectionForm', () => {
         ...baseSection,
         project: 'WATER',
         pageKey: 'Contact',
-        sectionKey: 'CONTACT_INFO',
+        sectionKey: 'contact-info',
         sectionType: 'CONTACT',
         translations: [
           {
@@ -289,7 +314,9 @@ describe('EditCmsSectionForm', () => {
       await user.click(saveButton);
 
       expect(
-        await screen.findByText('Each contact item needs a title, value, and description.'),
+        await screen.findByText(
+          'Each contact item needs a title, value, description, link, and action label.',
+        ),
       ).toBeInTheDocument();
       expect(updateCmsSectionMock).not.toHaveBeenCalled();
     });
@@ -300,7 +327,7 @@ describe('EditCmsSectionForm', () => {
         ...baseSection,
         project: 'WATER',
         pageKey: 'Contact',
-        sectionKey: 'CONTACT_INFO',
+        sectionKey: 'contact-info',
         sectionType: 'CONTACT',
         translations: [
           {
@@ -312,6 +339,8 @@ describe('EditCmsSectionForm', () => {
                   title: 'Call Us',
                   value: '+855 12 345 678',
                   description: 'Mon-Sat, 8am-6pm',
+                  href: 'tel:+85512345678',
+                  action: 'Call Now',
                 },
               ],
             },
@@ -329,7 +358,9 @@ describe('EditCmsSectionForm', () => {
         expect(updateCmsSectionMock).toHaveBeenCalled();
       });
       expect(
-        screen.queryByText('Each contact item needs a title, value, and description.'),
+        screen.queryByText(
+          'Each contact item needs a title, value, description, link, and action label.',
+        ),
       ).not.toBeInTheDocument();
     });
 
@@ -339,7 +370,7 @@ describe('EditCmsSectionForm', () => {
         ...baseSection,
         project: 'WATER',
         pageKey: 'Contact',
-        sectionKey: 'CONTACT_HERO',
+        sectionKey: 'contact-hero',
         sectionType: 'HERO',
         translations: [
           {

@@ -12,7 +12,7 @@ function renderImpactStats(
   return render(
     <StructuredContentEditor
       sectionType="STATS"
-      sectionKey="IMPACT_STATS"
+      sectionKey="home-impact"
       slug={slug}
       value={value}
       onChange={onChange}
@@ -76,9 +76,9 @@ describe('WATER Home IMPACT_STATS (via StructuredContentEditor)', () => {
   it('hydrates existing stats and text fields from stored contentJson', () => {
     renderImpactStats(
       JSON.stringify({
-        titleHighlight: 'Sustainable Impact.',
-        coverageText: 'Available nationwide.',
-        closingText: 'Building a better future.',
+        title2: 'Sustainable Impact.',
+        coverage: 'Available nationwide.',
+        closing: 'Building a better future.',
         stats: [{ value: '100%', label: 'Positive Impact', description: 'On every install' }],
       }),
       () => {},
@@ -91,6 +91,35 @@ describe('WATER Home IMPACT_STATS (via StructuredContentEditor)', () => {
     expect(screen.getByDisplayValue('Positive Impact')).toBeInTheDocument();
   });
 
+  it('migrates legacy titleHighlight/coverageText/closingText into title2/coverage/closing on load, and stops persisting the old keys on save (regression: previously silently deleted these values)', () => {
+    const onChange = vi.fn();
+    renderImpactStats(
+      JSON.stringify({
+        titleHighlight: 'Sustainable Impact.',
+        coverageText: 'Available nationwide.',
+        closingText: 'Building a better future.',
+        stats: [],
+      }),
+      onChange,
+    );
+
+    expect(screen.getByDisplayValue('Sustainable Impact.')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Available nationwide.')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Building a better future.')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Coverage Text'), {
+      target: { value: 'New coverage.' },
+    });
+
+    const lastCall = JSON.parse(onChange.mock.calls.at(-1)?.[0] as string);
+    expect(lastCall.title2).toBe('Sustainable Impact.');
+    expect(lastCall.coverage).toBe('New coverage.');
+    expect(lastCall.closing).toBe('Building a better future.');
+    expect(lastCall.titleHighlight).toBeUndefined();
+    expect(lastCall.coverageText).toBeUndefined();
+    expect(lastCall.closingText).toBeUndefined();
+  });
+
   it('editing a field serializes into contentJson', () => {
     const onChange = vi.fn();
     renderImpactStats('', onChange);
@@ -100,7 +129,7 @@ describe('WATER Home IMPACT_STATS (via StructuredContentEditor)', () => {
     });
 
     const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
-    expect(JSON.parse(lastCall).titleHighlight).toBe('Sustainable Impact.');
+    expect(JSON.parse(lastCall).title2).toBe('Sustainable Impact.');
   });
 
   it('handles empty/null-like/malformed contentJson without crashing', () => {
@@ -133,7 +162,7 @@ describe('WATER Home IMPACT_STATS (via StructuredContentEditor)', () => {
     render(
       <StructuredContentEditor
         sectionType="FEATURES"
-        sectionKey="HOW_IT_WORKS"
+        sectionKey="home-how-it-works"
         slug="water"
         value=""
         onChange={() => {}}

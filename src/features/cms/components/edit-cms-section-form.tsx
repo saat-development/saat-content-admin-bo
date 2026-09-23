@@ -46,10 +46,13 @@ import { isGuidedFaqSection } from '../wash/guided-wash-faq-sections';
 import { isGuidedHeroSection } from '../wash/guided-wash-hero-sections';
 import { getStandardCardSectionConfig } from '../wash/wash-standard-card-sections';
 import { findWashSectionByKey } from '../wash/wash-sections';
-import { findWaterSectionByKey } from '../water/water-sections';
+import { findWaterSectionByKey, resolveCanonicalWaterSectionKey } from '../water/water-sections';
 import { ButtonLinkField } from '../shared/components/button-link-field';
 import { countIncompleteContactInfoItems } from '../shared/components/contact-info-editor';
-import { countInvalidOfficeDetails } from '../shared/components/contact-office-editor';
+import {
+  countInvalidOfficeDetails,
+  isContactOfficeAddressAndDirectionsIncomplete,
+} from '../shared/components/contact-office-editor';
 import {
   isSecondaryButtonIncomplete,
   isSecondaryButtonPairIncomplete,
@@ -67,7 +70,7 @@ import {
 import { hasBlankAboutPreviewChecklistItems } from '../water/components/about-preview-editor';
 import { hasBlankFeaturedProductIds } from '../water/components/featured-products-editor';
 import { hasBlankGalleryImages } from '../water/components/gallery-editor';
-import { hasIncompleteHowItWorksSteps } from '../water/components/how-it-works-editor';
+import { hasIncompleteHowItWorksItems } from '../water/components/how-it-works-editor';
 import { countIncompleteImpactStats } from '../water/components/impact-stats-editor';
 import { isMissionVisionIncomplete } from '../water/components/mission-vision-editor';
 import { countIncompletePartners } from '../water/components/partners-editor';
@@ -89,6 +92,8 @@ import { isGuidedImpactStatsSection } from '../water/guided-water-impact-stats-s
 import { isGuidedWaterMissionVisionSection } from '../water/guided-water-mission-vision-sections';
 import { isGuidedPartnersSection } from '../water/guided-water-partners-sections';
 import { isGuidedTestimonialsSection } from '../water/guided-water-testimonials-sections';
+import { isGuidedWhoWeAreSection } from '../water/guided-water-who-we-are-sections';
+import { isWhoWeAreIncomplete } from '../water/components/who-we-are-editor';
 import { getWaterStandardCardSectionConfig } from '../water/water-standard-card-sections';
 import { StructuredContentEditor } from '../shared/components/structured-content-editor';
 
@@ -290,11 +295,11 @@ const waterGuidedEditFormSchema = baseEditFormSchema.superRefine((values, ctx) =
     }
 
     if (isGuidedWaterContactInfoSection(values.sectionKey)) {
-      if (countIncompleteContactInfoItems(translation.contentJson) > 0) {
+      if (countIncompleteContactInfoItems(translation.contentJson, true) > 0) {
         ctx.addIssue({
           code: 'custom',
           path: ['translations', lang, 'contentJson'],
-          message: 'Each contact item needs a title, value, and description.',
+          message: 'Each contact item needs a title, value, description, link, and action label.',
         });
       }
     }
@@ -305,6 +310,13 @@ const waterGuidedEditFormSchema = baseEditFormSchema.superRefine((values, ctx) =
           code: 'custom',
           path: ['translations', lang, 'contentJson'],
           message: 'Each office detail needs a title and at least one non-blank line.',
+        });
+      }
+      if (isContactOfficeAddressAndDirectionsIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message: 'Address Line 1, Address Line 2, and the Get Directions URL are all required.',
         });
       }
     }
@@ -370,7 +382,7 @@ const waterGuidedEditFormSchema = baseEditFormSchema.superRefine((values, ctx) =
     }
 
     if (isGuidedHowItWorksSection(values.sectionKey)) {
-      if (hasIncompleteHowItWorksSteps(translation.contentJson)) {
+      if (hasIncompleteHowItWorksItems(translation.contentJson)) {
         ctx.addIssue({
           code: 'custom',
           path: ['translations', lang, 'contentJson'],
@@ -419,6 +431,17 @@ const waterGuidedEditFormSchema = baseEditFormSchema.superRefine((values, ctx) =
           code: 'custom',
           path: ['translations', lang, 'contentJson'],
           message: 'Secondary button needs both text and a URL, or leave both blank.',
+        });
+      }
+    }
+
+    if (isGuidedWhoWeAreSection(values.sectionKey)) {
+      if (isWhoWeAreIncomplete(translation.contentJson)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['translations', lang, 'contentJson'],
+          message:
+            'Add at least one description paragraph (no blanks) and exactly 3 complete cards.',
         });
       }
     }
@@ -607,13 +630,22 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
           return;
         }
 
-        setSection(data);
+        // A WATER row saved under an old (pre-rename) sectionKey is the same
+        // section as its new-key counterpart until the backend migration has
+        // actually run in this environment — canonicalize on load so the
+        // guided editor still dispatches, the registry lookup below still
+        // matches, and saving this section (even unchanged) migrates it to
+        // the canonical key going forward.
+        const canonicalSectionKey = isWaterProject
+          ? resolveCanonicalWaterSectionKey(data.sectionKey)
+          : data.sectionKey;
+        setSection({ ...data, sectionKey: canonicalSectionKey });
         setVisible(data.status === 'PUBLISHED');
         setPrimaryMedia(data.primaryMedia ?? null);
         reset({
           page: data.pageKey,
           sectionType: data.sectionType,
-          sectionKey: data.sectionKey,
+          sectionKey: canonicalSectionKey,
           displayOrder: data.displayOrder,
           translations: {
             EN: toTranslationFormValues(data.translations, 'EN'),
@@ -632,7 +664,7 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
     return () => {
       cancelled = true;
     };
-  }, [sectionId, reset, project.code]);
+  }, [sectionId, reset, project.code, isWaterProject]);
 
   const sectionType = useWatch({ control, name: 'sectionType' });
   const sectionKey = useWatch({ control, name: 'sectionKey' });

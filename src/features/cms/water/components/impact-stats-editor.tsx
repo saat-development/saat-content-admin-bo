@@ -11,9 +11,9 @@ export type ImpactStat = {
 };
 
 export type ImpactStatsFields = {
-  titleHighlight: string;
-  coverageText: string;
-  closingText: string;
+  title2: string;
+  coverage: string;
+  closing: string;
   stats: ImpactStat[];
 };
 
@@ -42,28 +42,39 @@ function parseRoot(value: string): ParsedRoot {
   const trimmed = value.trim();
   if (!trimmed) {
     return {
-      fields: { titleHighlight: '', coverageText: '', closingText: '', stats: [] },
+      fields: { title2: '', coverage: '', closing: '', stats: [] },
       rest: {},
     };
   }
 
   try {
     const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    // Legacy content saved these fields under their old names —
+    // titleHighlight/coverageText/closingText — fall back to them when the
+    // new field is absent, so a stored value isn't silently blanked out the
+    // next time this section is saved.
+    const legacyTitleHighlight =
+      typeof parsed.titleHighlight === 'string' ? parsed.titleHighlight : '';
+    const legacyCoverageText = typeof parsed.coverageText === 'string' ? parsed.coverageText : '';
+    const legacyClosingText = typeof parsed.closingText === 'string' ? parsed.closingText : '';
     const fields: ImpactStatsFields = {
-      titleHighlight: typeof parsed.titleHighlight === 'string' ? parsed.titleHighlight : '',
-      coverageText: typeof parsed.coverageText === 'string' ? parsed.coverageText : '',
-      closingText: typeof parsed.closingText === 'string' ? parsed.closingText : '',
+      title2: typeof parsed.title2 === 'string' ? parsed.title2 : legacyTitleHighlight,
+      coverage: typeof parsed.coverage === 'string' ? parsed.coverage : legacyCoverageText,
+      closing: typeof parsed.closing === 'string' ? parsed.closing : legacyClosingText,
       stats: toStatArray(parsed.stats),
     };
     const rest = { ...parsed };
+    delete rest.title2;
     delete rest.titleHighlight;
+    delete rest.coverage;
     delete rest.coverageText;
+    delete rest.closing;
     delete rest.closingText;
     delete rest.stats;
     return { fields, rest };
   } catch {
     return {
-      fields: { titleHighlight: '', coverageText: '', closingText: '', stats: [] },
+      fields: { title2: '', coverage: '', closing: '', stats: [] },
       rest: {},
     };
   }
@@ -71,9 +82,9 @@ function parseRoot(value: string): ParsedRoot {
 
 function isEmptyFields(fields: ImpactStatsFields): boolean {
   return (
-    fields.titleHighlight.trim() === '' &&
-    fields.coverageText.trim() === '' &&
-    fields.closingText.trim() === '' &&
+    fields.title2.trim() === '' &&
+    fields.coverage.trim() === '' &&
+    fields.closing.trim() === '' &&
     fields.stats.length === 0
   );
 }
@@ -129,8 +140,8 @@ export function ImpactStatsEditor({
         </Label>
         <Input
           id="impact-stats-title-highlight"
-          value={fields.titleHighlight}
-          onChange={(event) => update({ titleHighlight: event.target.value })}
+          value={fields.title2}
+          onChange={(event) => update({ title2: event.target.value })}
           placeholder="e.g. Sustainable Impact."
           className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
         />
@@ -148,8 +159,8 @@ export function ImpactStatsEditor({
         </Label>
         <Textarea
           id="impact-stats-coverage-text"
-          value={fields.coverageText}
-          onChange={(event) => update({ coverageText: event.target.value })}
+          value={fields.coverage}
+          onChange={(event) => update({ coverage: event.target.value })}
           placeholder="e.g. Available in 3,000+ kiosks across 25 provinces nationwide."
           className="text-saat-ink min-h-16 rounded-lg border-[#CAD2DE] bg-white text-[11px] leading-relaxed"
         />
@@ -248,8 +259,8 @@ export function ImpactStatsEditor({
         </Label>
         <Textarea
           id="impact-stats-closing-text"
-          value={fields.closingText}
-          onChange={(event) => update({ closingText: event.target.value })}
+          value={fields.closing}
+          onChange={(event) => update({ closing: event.target.value })}
           placeholder="e.g. Together, we're building a more sustainable future."
           className="text-saat-ink min-h-16 rounded-lg border-[#CAD2DE] bg-white text-[11px] leading-relaxed"
         />

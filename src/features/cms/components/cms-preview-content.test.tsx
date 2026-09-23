@@ -1,7 +1,19 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SectionTypePreview } from './cms-preview-content';
+import type { CmsSectionDetail } from '../types';
+import { CmsPreviewContent, SectionTypePreview } from './cms-preview-content';
+
+const { fetchCmsSectionByIdMock, updateCmsSectionStatusMock } = vi.hoisted(() => ({
+  fetchCmsSectionByIdMock: vi.fn(),
+  updateCmsSectionStatusMock: vi.fn(),
+}));
+
+vi.mock('../api/cms-api', () => ({
+  fetchCmsSectionById: fetchCmsSectionByIdMock,
+  updateCmsSectionStatus: updateCmsSectionStatusMock,
+}));
 
 const project = { label: 'SAAT Wash', accent: '#00B8D9' };
 
@@ -274,6 +286,31 @@ describe('SectionTypePreview — Contact (regression: old preview read fictional
       renderContactPreview('contact-info', {});
       expect(screen.getByText(/no contact items in contentJson/i)).toBeInTheDocument();
     });
+
+    it('renders the action label when present (Water CONTACT_INFO href/action)', () => {
+      renderContactPreview('contact-info', {
+        items: [
+          {
+            icon: 'Phone',
+            title: 'Call Us',
+            value: '+855 12 345 678',
+            description: 'Mon-Sat',
+            href: 'tel:+85512345678',
+            action: 'Call Now',
+          },
+        ],
+      });
+
+      expect(screen.getByText('Call Now')).toBeInTheDocument();
+    });
+
+    it('does not render an action label when absent (WASH contact-info)', () => {
+      renderContactPreview('contact-info', {
+        items: [{ icon: 'Phone', title: 'Call Us', value: 'X', description: 'Y' }],
+      });
+
+      expect(screen.getByText('Call Us')).toBeInTheDocument();
+    });
   });
 
   describe('contact-office', () => {
@@ -320,6 +357,28 @@ describe('SectionTypePreview — Contact (regression: old preview read fictional
     it('falls back safely (no crash) when details is missing or invalid', () => {
       renderContactPreview('contact-office', {});
       expect(screen.getByText(/no office details in contentJson/i)).toBeInTheDocument();
+    });
+
+    it('renders the two-line address and a Get Directions button (Water CONTACT_LOCATION)', () => {
+      renderContactPreview('contact-location', {
+        details: [],
+        mapQuery: 'SAAT R&D Center',
+        addressLine1: 'SAAT R&D Center, Kork Klang',
+        addressLine2: 'Sen Sok, Phnom Penh, Cambodia',
+        directionsUrl: 'https://maps.app.goo.gl/xyz',
+      });
+
+      expect(screen.getByText(/SAAT R&D Center, Kork Klang/)).toBeInTheDocument();
+      expect(screen.getByText(/Sen Sok, Phnom Penh, Cambodia/)).toBeInTheDocument();
+      expect(screen.getByText('Get Directions')).toBeInTheDocument();
+    });
+
+    it('does not render an address block or Get Directions button when absent (WASH contact-office)', () => {
+      renderContactPreview('contact-office', {
+        details: [{ icon: 'MapPin', title: 'Main Office', lines: ['123 Example St'] }],
+      });
+
+      expect(screen.queryByText('Get Directions')).not.toBeInTheDocument();
     });
   });
 
@@ -422,6 +481,23 @@ describe('SectionTypePreview — Cards (regression: home-about reads `items` ins
 
     expect(screen.getByText('Default Key')).toBeInTheDocument();
   });
+
+  it('renders a card letter badge when present (ABOUT_CORE_VALUE)', () => {
+    renderCardsPreview('about-core-value', {
+      items: [{ letter: 'S', title: 'Smart Innovation', description: 'X' }],
+    });
+
+    expect(screen.getByText('S')).toBeInTheDocument();
+    expect(screen.getByText('Smart Innovation')).toBeInTheDocument();
+  });
+
+  it('does not crash and shows no letter badge text when letter is absent (Solution, Benefits)', () => {
+    renderCardsPreview('about-solution', {
+      items: [{ title: 'Water Filters', description: 'X' }],
+    });
+
+    expect(screen.getByText('Water Filters')).toBeInTheDocument();
+  });
 });
 
 function renderCtaPreview(contentJson: Record<string, unknown> | null) {
@@ -519,7 +595,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it('HERO (e.g. sectionKey HERO) renders the Hero image from contentJson.images, same as WASH\'s "Hero"', () => {
     renderWaterPreview({
       sectionType: 'HERO',
-      sectionKey: 'HERO',
+      sectionKey: 'home-hero',
       title: 'Smart Water Solutions',
       contentJson: { images: ['/public/media/water-hero/file'] },
     });
@@ -532,7 +608,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     it('renders the fixed 3-stat block', () => {
       renderWaterPreview({
         sectionType: 'HERO',
-        sectionKey: 'HERO',
+        sectionKey: 'home-hero',
         contentJson: {
           images: ['/public/media/water-hero/file'],
           stats: [
@@ -554,7 +630,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     it('renders the secondary CTA when both fields are complete', () => {
       renderWaterPreview({
         sectionType: 'HERO',
-        sectionKey: 'HERO',
+        sectionKey: 'home-hero',
         buttonText: 'Explore Products',
         contentJson: {
           images: ['/public/media/water-hero/file'],
@@ -570,7 +646,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     it('renders both the stats block and the secondary CTA together, matching real WaterHeroEditor content', () => {
       renderWaterPreview({
         sectionType: 'HERO',
-        sectionKey: 'HERO',
+        sectionKey: 'home-hero',
         title: 'Smart Water Solutions for Every Home',
         buttonText: 'Explore Products',
         contentJson: {
@@ -595,7 +671,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     it('renders no secondary CTA when both fields are blank', () => {
       renderWaterPreview({
         sectionType: 'HERO',
-        sectionKey: 'HERO',
+        sectionKey: 'home-hero',
         contentJson: { secondaryButtonText: '', secondaryButtonUrl: '' },
       });
 
@@ -605,7 +681,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     it('does not render a broken secondary CTA when only text is present', () => {
       renderWaterPreview({
         sectionType: 'HERO',
-        sectionKey: 'HERO',
+        sectionKey: 'home-hero',
         contentJson: { secondaryButtonText: 'Learn More', secondaryButtonUrl: '' },
       });
 
@@ -615,7 +691,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     it('shows no stats block when stats is missing (does not crash)', () => {
       renderWaterPreview({
         sectionType: 'HERO',
-        sectionKey: 'HERO',
+        sectionKey: 'home-hero',
         title: 'Smart Water Solutions',
         contentJson: { images: ['/public/media/water-hero/file'] },
       });
@@ -628,7 +704,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     it('ABOUT_HERO (StandardCardsEditor content) ignores stray Hero-editor-shaped fields', () => {
       renderWaterPreview({
         sectionType: 'HERO',
-        sectionKey: 'ABOUT_HERO',
+        sectionKey: 'about-hero',
         title: 'About Us',
         contentJson: {
           items: [{ title: 'Founded 2018', description: 'Started with a mission.' }],
@@ -645,7 +721,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     it('CONTACT_HERO (text-only, no contentJson) ignores stray Hero-editor-shaped fields', () => {
       renderWaterPreview({
         sectionType: 'HERO',
-        sectionKey: 'CONTACT_HERO',
+        sectionKey: 'contact-hero',
         title: 'Get in Touch',
         contentJson: {
           stats: [{ title: 'Should not render', description: 'Should not render' }],
@@ -662,7 +738,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it('CARDS with a standard {items:[...]} shape (e.g. ABOUT_CORE_VALUE) renders title/description cards', () => {
     renderWaterPreview({
       sectionType: 'CARDS',
-      sectionKey: 'ABOUT_CORE_VALUE',
+      sectionKey: 'about-core-value',
       contentJson: { items: [{ title: 'Proven Track Record', description: '50,000+ families.' }] },
     });
 
@@ -673,7 +749,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it('CARDS with FEATURED_PRODUCTS\'s {productIds:[...]} shape renders product ID pills, not "No cards"', () => {
     renderWaterPreview({
       sectionType: 'CARDS',
-      sectionKey: 'FEATURED_PRODUCTS',
+      sectionKey: 'home-featured-products',
       contentJson: { productIds: ['product-001', 'product-002'] },
     });
 
@@ -685,7 +761,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it('CARDS FEATURED_PRODUCTS falls back safely (no crash) when productIds is empty', () => {
     renderWaterPreview({
       sectionType: 'CARDS',
-      sectionKey: 'FEATURED_PRODUCTS',
+      sectionKey: 'home-featured-products',
       contentJson: { productIds: [] },
     });
 
@@ -695,7 +771,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it("CONTACT with CONTACT_INFO (WATER's own guided key) renders the shared ContactInfoEditor shape", () => {
     renderWaterPreview({
       sectionType: 'CONTACT',
-      sectionKey: 'CONTACT_INFO',
+      sectionKey: 'contact-info',
       contentJson: {
         items: [{ icon: 'Phone', title: 'Call Us', value: '+855 12 345 678', description: '' }],
       },
@@ -708,7 +784,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it("CONTACT with CONTACT_LOCATION (WATER's renamed CONTACT_OFFICE) renders the shared ContactOfficeEditor shape", () => {
     renderWaterPreview({
       sectionType: 'CONTACT',
-      sectionKey: 'CONTACT_LOCATION',
+      sectionKey: 'contact-location',
       contentJson: { details: [{ icon: 'MapPin', title: 'Main Office', lines: ['Phnom Penh'] }] },
     });
 
@@ -719,7 +795,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it('CTA (e.g. HOME_CTA/ABOUT_CTA/CONTACT_CTA) renders the secondary button, same as WASH\'s "CTA"', () => {
     renderWaterPreview({
       sectionType: 'CTA',
-      sectionKey: 'HOME_CTA',
+      sectionKey: 'home-cta',
       buttonText: 'Explore Products',
       contentJson: { secondaryButtonText: 'Contact Us', secondaryButtonUrl: '/contact' },
     });
@@ -731,7 +807,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it('CTA (HomeCtaEditor) renders titleHighlight next to the title', () => {
     renderWaterPreview({
       sectionType: 'CTA',
-      sectionKey: 'HOME_CTA',
+      sectionKey: 'home-cta',
       title: 'Ready to Get Started?',
       contentJson: { titleHighlight: 'Get Started Today.' },
     });
@@ -743,7 +819,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it('CTA does not crash when titleHighlight is absent (optional field)', () => {
     renderWaterPreview({
       sectionType: 'CTA',
-      sectionKey: 'HOME_CTA',
+      sectionKey: 'home-cta',
       title: 'Ready to Get Started?',
       contentJson: {},
     });
@@ -754,7 +830,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it("FEATURES with BENEFITS's {items:[...]} shape renders title/description cards", () => {
     renderWaterPreview({
       sectionType: 'FEATURES',
-      sectionKey: 'BENEFITS',
+      sectionKey: 'home-benefits',
       contentJson: { items: [{ title: 'Affordable Pricing', description: 'Save 40%.' }] },
     });
 
@@ -765,7 +841,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it("FEATURES with HOW_IT_WORKS's {steps:[...]} shape (not items) still renders title/description cards", () => {
     renderWaterPreview({
       sectionType: 'FEATURES',
-      sectionKey: 'HOW_IT_WORKS',
+      sectionKey: 'home-how-it-works',
       title: 'How It Works',
       contentJson: {
         titleHighlight: 'Better Water.',
@@ -783,7 +859,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   it('FEATURES does not crash when titleHighlight is absent (optional field)', () => {
     renderWaterPreview({
       sectionType: 'FEATURES',
-      sectionKey: 'BENEFITS',
+      sectionKey: 'home-benefits',
       title: 'Benefits',
       contentJson: { items: [] },
     });
@@ -791,21 +867,21 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     expect(screen.getByText('Benefits')).toBeInTheDocument();
   });
 
-  it('STATS (IMPACT_STATS) renders titleHighlight, coverage text, stat cards, and closing text', () => {
+  it('STATS (IMPACT_STATS) renders title2, coverage text, stat cards, and closing text', () => {
     renderWaterPreview({
       sectionType: 'STATS',
-      sectionKey: 'IMPACT_STATS',
+      sectionKey: 'home-impact',
       title: 'Our Impact',
       contentJson: {
-        titleHighlight: 'Sustainable Impact.',
-        coverageText: 'Available in 25 provinces.',
-        closingText: 'Building a sustainable future.',
+        title2: 'Sustainable Impact.',
+        coverage: 'Available in 25 provinces.',
+        closing: 'Building a sustainable future.',
         stats: [{ value: '100%', label: 'Positive Impact', description: 'Every kiosk' }],
       },
     });
 
     expect(screen.getByText('Our Impact')).toBeInTheDocument();
-    // The gap this fix closes: ImpactStatsEditor's titleHighlight previously
+    // The gap this fix closes: ImpactStatsEditor's title2 previously
     // never rendered anywhere in Preview.
     expect(screen.getByText('Sustainable Impact.')).toBeInTheDocument();
     expect(screen.getByText('Available in 25 provinces.')).toBeInTheDocument();
@@ -815,15 +891,15 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
   });
 
   it('STATS falls back safely (no crash) when stats is missing', () => {
-    renderWaterPreview({ sectionType: 'STATS', sectionKey: 'IMPACT_STATS', contentJson: {} });
+    renderWaterPreview({ sectionType: 'STATS', sectionKey: 'home-impact', contentJson: {} });
 
     expect(screen.getByText(/no stats in contentjson/i)).toBeInTheDocument();
   });
 
-  it('STATS does not crash when titleHighlight is absent (optional field)', () => {
+  it('STATS does not crash when title2 is absent (optional field)', () => {
     renderWaterPreview({
       sectionType: 'STATS',
-      sectionKey: 'IMPACT_STATS',
+      sectionKey: 'home-impact',
       title: 'Our Impact',
       contentJson: { stats: [] },
     });
@@ -831,22 +907,115 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     expect(screen.getByText('Our Impact')).toBeInTheDocument();
   });
 
+  describe('ABOUT — WhoWeAreEditor shape (ABOUT_WHO_WE_ARE: descriptions[] + card grid)', () => {
+    it('renders every paragraph in descriptions[] plus a 3-card grid', () => {
+      renderWaterPreview({
+        sectionType: 'ABOUT',
+        sectionKey: 'about-who-we-are',
+        title: 'Who We Are',
+        contentJson: {
+          descriptions: ['Second paragraph text.', 'Third paragraph text.'],
+          cards: [
+            { icon: 'Building2', title: 'Cambodia-Based', description: 'Locally built.' },
+            { icon: 'Lightbulb', title: 'Smart Innovation', description: 'Modern tech.' },
+            { icon: 'Users', title: 'Creating Opportunities', description: 'Jobs for all.' },
+          ],
+        },
+      });
+
+      // The gap this fix closes: the old text-only editor had no field or
+      // preview for these — descriptions[] and the card grid previously had
+      // nowhere to go at all.
+      expect(screen.getByText('Second paragraph text.')).toBeInTheDocument();
+      expect(screen.getByText('Third paragraph text.')).toBeInTheDocument();
+      expect(screen.getByText('Cambodia-Based')).toBeInTheDocument();
+      expect(screen.getByText('Locally built.')).toBeInTheDocument();
+      expect(screen.getByText('Smart Innovation')).toBeInTheDocument();
+      expect(screen.getByText('Creating Opportunities')).toBeInTheDocument();
+    });
+
+    it('renders more than 2 paragraphs when descriptions[] has extras', () => {
+      renderWaterPreview({
+        sectionType: 'ABOUT',
+        sectionKey: 'about-who-we-are',
+        title: 'Who We Are',
+        contentJson: { descriptions: ['P2', 'P3', 'P4'] },
+      });
+
+      expect(screen.getByText('P2')).toBeInTheDocument();
+      expect(screen.getByText('P3')).toBeInTheDocument();
+      expect(screen.getByText('P4')).toBeInTheDocument();
+    });
+
+    it('falls back safely (no crash) and shows no card grid when the shape is absent', () => {
+      renderWaterPreview({
+        sectionType: 'ABOUT',
+        sectionKey: 'about-who-we-are',
+        title: 'Who We Are',
+        contentJson: {},
+      });
+
+      expect(screen.getByText('Who We Are')).toBeInTheDocument();
+      expect(screen.queryByText(/no cards in contentjson/i)).not.toBeInTheDocument();
+    });
+
+    it('a plain ABOUT section without the WhoWeAre shape keeps the original simple layout (WASH about-mission, etc.)', () => {
+      renderWaterPreview({
+        sectionType: 'ABOUT',
+        sectionKey: 'about-mission',
+        title: 'Our Mission',
+        contentJson: {},
+      });
+
+      expect(screen.getByText('Our Mission')).toBeInTheDocument();
+      expect(screen.queryByText(/no cards in contentjson/i)).not.toBeInTheDocument();
+    });
+  });
+
   describe('CUSTOM — shape-dispatched (spans several unrelated Water editors)', () => {
-    it("renders AboutPreviewEditor's {checklistItems:[...]} shape (HOME_ABOUT_PREVIEW, ABOUT_PURPOSE)", () => {
+    it("renders AboutPreviewEditor's {highlights:[...]} shape (HOME_ABOUT_PREVIEW)", () => {
       renderWaterPreview({
         sectionType: 'CUSTOM',
-        sectionKey: 'ABOUT_PURPOSE',
-        contentJson: { checklistItems: ['Locally owned', 'ISO-certified'] },
+        sectionKey: 'home-about',
+        contentJson: { highlights: ['Locally owned', 'ISO-certified'] },
       });
 
       expect(screen.getByText('Locally owned')).toBeInTheDocument();
       expect(screen.getByText('ISO-certified')).toBeInTheDocument();
     });
 
+    it("renders StandardCardsEditor's {items:[...]} card-grid shape (ABOUT_PURPOSE)", () => {
+      renderWaterPreview({
+        sectionType: 'CUSTOM',
+        sectionKey: 'about-purpose',
+        contentJson: {
+          items: [
+            { title: 'Simpler', description: 'One tap, clean water.' },
+            { title: 'Affordable', description: 'Priced for every household.' },
+          ],
+        },
+      });
+
+      expect(screen.getByText('Simpler')).toBeInTheDocument();
+      expect(screen.getByText('One tap, clean water.')).toBeInTheDocument();
+      expect(screen.getByText('Affordable')).toBeInTheDocument();
+    });
+
+    it('ABOUT_PURPOSE falls back safely (no crash) when items is missing', () => {
+      renderWaterPreview({
+        sectionType: 'CUSTOM',
+        sectionKey: 'about-purpose',
+        title: 'Our Purpose',
+        contentJson: {},
+      });
+
+      expect(screen.getByText('Our Purpose')).toBeInTheDocument();
+    });
+
     it("renders MissionVisionEditor's {mission, vision} shape (ABOUT_MISSION_VISION)", () => {
       renderWaterPreview({
         sectionType: 'CUSTOM',
-        sectionKey: 'ABOUT_MISSION_VISION',
+        sectionKey: 'about-mission-vision',
         contentJson: { mission: 'Eliminate water insecurity.', vision: 'Clean water for all.' },
       });
 
@@ -856,13 +1025,44 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
       expect(screen.getByText('Clean water for all.')).toBeInTheDocument();
     });
 
+    it('renders the per-side title and label alongside the body text (ABOUT_MISSION_VISION)', () => {
+      renderWaterPreview({
+        sectionType: 'CUSTOM',
+        sectionKey: 'about-mission-vision',
+        contentJson: {
+          missionLabel: 'MISSION',
+          missionTitle: 'Eliminating Water Insecurity',
+          mission: 'Body text for mission.',
+          visionLabel: 'VISION',
+          visionTitle: 'Clean Water For Every Household',
+          vision: 'Body text for vision.',
+        },
+      });
+
+      expect(screen.getByText('MISSION')).toBeInTheDocument();
+      expect(screen.getByText('Eliminating Water Insecurity')).toBeInTheDocument();
+      expect(screen.getByText('VISION')).toBeInTheDocument();
+      expect(screen.getByText('Clean Water For Every Household')).toBeInTheDocument();
+    });
+
+    it('mission/vision title falls back to "Mission"/"Vision" and label is omitted when absent', () => {
+      renderWaterPreview({
+        sectionType: 'CUSTOM',
+        sectionKey: 'about-mission-vision',
+        contentJson: { mission: 'M', vision: 'V' },
+      });
+
+      expect(screen.getByText('Mission')).toBeInTheDocument();
+      expect(screen.getByText('Vision')).toBeInTheDocument();
+    });
+
     it("renders TestimonialsEditor's {testimonials:[...]} shape (TESTIMONIALS)", () => {
       renderWaterPreview({
         sectionType: 'CUSTOM',
-        sectionKey: 'TESTIMONIALS',
+        sectionKey: 'home-testimonials',
         title: 'What Our Customers Say',
         contentJson: {
-          titleHighlight: 'Trusted By Many.',
+          title2: 'Trusted By Many.',
           testimonials: [
             { message: 'Best water solution.', name: 'Sokha Chan', role: 'Shop Owner' },
           ],
@@ -871,15 +1071,15 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
 
       expect(screen.getByText(/Best water solution\./)).toBeInTheDocument();
       expect(screen.getByText('Sokha Chan')).toBeInTheDocument();
-      // The gap this fix closes: TestimonialsEditor's titleHighlight
+      // The gap this fix closes: TestimonialsEditor's title2
       // previously never rendered anywhere in Preview.
       expect(screen.getByText('Trusted By Many.')).toBeInTheDocument();
     });
 
-    it('TESTIMONIALS does not crash when titleHighlight is absent (optional field)', () => {
+    it('TESTIMONIALS does not crash when title2 is absent (optional field)', () => {
       renderWaterPreview({
         sectionType: 'CUSTOM',
-        sectionKey: 'TESTIMONIALS',
+        sectionKey: 'home-testimonials',
         title: 'What Our Customers Say',
         contentJson: { testimonials: [] },
       });
@@ -890,10 +1090,10 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     it("renders PartnersEditor's two-group shape (PARTNERS_LOGOS, ABOUT_PARTNER) with logo, description, and closing text", () => {
       renderWaterPreview({
         sectionType: 'CUSTOM',
-        sectionKey: 'ABOUT_PARTNER',
+        sectionKey: 'about-partner',
         title: 'Our Partners',
         contentJson: {
-          titleHighlight: 'Our Partners.',
+          title2: 'Our Partners.',
           supportedBy: [
             {
               name: 'MAFF',
@@ -927,7 +1127,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     it('PartnersEditor preview does not crash when logoUrl, description, and closingText are all absent (optional fields)', () => {
       renderWaterPreview({
         sectionType: 'CUSTOM',
-        sectionKey: 'PARTNERS_LOGOS',
+        sectionKey: 'home-partners',
         title: 'Our Partners',
         contentJson: {
           supportedBy: [{ name: 'MAFF', description: '', logoUrl: '' }],
@@ -939,21 +1139,79 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
       expect(screen.getByText('MAFF')).toBeInTheDocument();
     });
 
-    it("renders GalleryEditor's {images:[...]} shape (ABOUT_GALLERY)", () => {
+    it("renders GalleryEditor's unbounded {images:[...]} shape (ABOUT_GALLERY)", () => {
       renderWaterPreview({
         sectionType: 'CUSTOM',
-        sectionKey: 'ABOUT_GALLERY',
-        contentJson: { images: ['/public/media/gallery-1/file'] },
+        sectionKey: 'about-gallery',
+        contentJson: {
+          images: [
+            {
+              image: '/public/media/gallery-main/file',
+              alt: 'Main product',
+              title: 'Our Story',
+              description: 'Bringing clean water to every home.',
+            },
+          ],
+        },
       });
 
+      const img = screen.getByAltText('Main product') as HTMLImageElement;
+      expect(img.src).toBe('http://localhost:3001/public/media/gallery-main/file');
+      // The gap this fix closes: per-image overlay title/description previously
+      // had no field or preview at all under the old flat images[] shape.
+      expect(screen.getByText('Our Story')).toBeInTheDocument();
+      expect(screen.getByText('Bringing clean water to every home.')).toBeInTheDocument();
+    });
+
+    it('renders more than 4 images when images[] has extras (unbounded list)', () => {
+      renderWaterPreview({
+        sectionType: 'CUSTOM',
+        sectionKey: 'about-gallery',
+        contentJson: {
+          images: Array.from({ length: 5 }, (_, i) => ({
+            image: `/img-${i}.png`,
+            alt: `Image ${i}`,
+            title: '',
+            description: '',
+          })),
+        },
+      });
+
+      expect(screen.getByAltText('Image 0')).toBeInTheDocument();
+      expect(screen.getByAltText('Image 4')).toBeInTheDocument();
+    });
+
+    it('renders a legacy plain-string images: string[] gallery visibly, matching what GalleryEditor already normalizes on load (regression: Codex finding — Preview previously dropped legacy string entries and rendered an empty gallery)', () => {
+      renderWaterPreview({
+        sectionType: 'CUSTOM',
+        sectionKey: 'about-gallery',
+        contentJson: {
+          images: ['/public/media/legacy-1/file', '/public/media/legacy-2/file'],
+        },
+      });
+
+      expect(screen.queryByText(/no images in contentjson/i)).not.toBeInTheDocument();
       const img = screen.getByAltText('Gallery image 1') as HTMLImageElement;
-      expect(img.src).toBe('http://localhost:3001/public/media/gallery-1/file');
+      expect(img.src).toBe('http://localhost:3001/public/media/legacy-1/file');
+      expect(screen.getByAltText('Gallery image 2')).toBeInTheDocument();
+    });
+
+    it('ABOUT_GALLERY falls back safely (no crash) when no image has an image', () => {
+      renderWaterPreview({
+        sectionType: 'CUSTOM',
+        sectionKey: 'about-gallery',
+        title: 'Our Gallery',
+        contentJson: { images: [{ image: '', alt: '', title: '', description: '' }] },
+      });
+
+      expect(screen.getByText('Our Gallery')).toBeInTheDocument();
+      expect(screen.getByText(/no images in contentjson/i)).toBeInTheDocument();
     });
 
     it('falls back to the common fields (no crash) for a CUSTOM section with no recognized shape (VENDING_LOCATOR), and renders its titleHighlight', () => {
       renderWaterPreview({
         sectionType: 'CUSTOM',
-        sectionKey: 'VENDING_LOCATOR',
+        sectionKey: 'home-water-vending-map',
         title: 'Find a Vending Machine',
         contentJson: { titleHighlight: 'Near You.' },
       });
@@ -967,7 +1225,7 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     it('CUSTOM fallback does not crash when titleHighlight is absent (optional field)', () => {
       renderWaterPreview({
         sectionType: 'CUSTOM',
-        sectionKey: 'VENDING_LOCATOR',
+        sectionKey: 'home-water-vending-map',
         title: 'Find a Vending Machine',
         contentJson: {},
       });
@@ -999,5 +1257,143 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
       renderWaterPreview({ sectionType: 'Cards', sectionKey: 'x', contentJson });
       expect(screen.getByText('Same Content')).toBeInTheDocument();
     });
+  });
+});
+
+describe('CmsPreviewContent (regression: Codex finding — Preview passed the raw sectionKey to SectionTypePreview without canonicalizing a legacy WATER key first)', () => {
+  const baseSection: CmsSectionDetail = {
+    id: 'section-1',
+    project: 'WATER',
+    pageKey: 'Home',
+    sectionKey: 'home-hero',
+    sectionType: 'HERO',
+    status: 'DRAFT',
+    displayOrder: 1,
+    primaryMediaId: null,
+    primaryMedia: null,
+    publishAt: null,
+    unpublishAt: null,
+    createdAt: '2026-08-01T00:00:00.000Z',
+    updatedAt: '2026-08-01T00:00:00.000Z',
+    translations: [
+      {
+        id: 't-en',
+        sectionId: 'section-1',
+        language: 'EN',
+        title: 'Smart Water Solutions for Every Home',
+        subtitle: null,
+        description: null,
+        contentJson: null,
+        buttonText: 'Explore Products',
+        buttonUrl: null,
+        createdAt: '2026-08-01T00:00:00.000Z',
+        updatedAt: '2026-08-01T00:00:00.000Z',
+      },
+    ],
+  };
+
+  function renderPreviewPage(slug: 'wash' | 'water' = 'water') {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <CmsPreviewContent slug={slug} sectionId="section-1" />
+      </QueryClientProvider>,
+    );
+  }
+
+  beforeEach(() => {
+    fetchCmsSectionByIdMock.mockReset();
+    updateCmsSectionStatusMock.mockReset();
+  });
+
+  it('canonicalizes a legacy-key WATER "CONTACT_INFO" section before dispatching Preview, rendering the guided contact layout (items), not the generic fallback', async () => {
+    fetchCmsSectionByIdMock.mockResolvedValue({
+      ...baseSection,
+      pageKey: 'Contact',
+      sectionKey: 'CONTACT_INFO',
+      sectionType: 'CONTACT',
+      translations: [
+        {
+          ...baseSection.translations![0],
+          contentJson: {
+            items: [
+              {
+                icon: 'Mail',
+                title: 'Email Us',
+                value: 'support@saatwater.com',
+                description: 'We reply fast.',
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    renderPreviewPage('water');
+
+    expect(await screen.findByText('Email Us')).toBeInTheDocument();
+    expect(screen.getByText('support@saatwater.com')).toBeInTheDocument();
+    expect(screen.getByText('We reply fast.')).toBeInTheDocument();
+    // The generic/uncurated CONTACT fallback ("no contact items in
+    // contentJson") must never appear once the guided layout dispatches.
+    expect(screen.queryByText(/no contact items in contentjson/i)).not.toBeInTheDocument();
+  });
+
+  it('canonicalizes a legacy-key WATER "HERO" section before dispatching Preview, rendering the guided Hero stats and secondary CTA, not the fallback', async () => {
+    fetchCmsSectionByIdMock.mockResolvedValue({
+      ...baseSection,
+      pageKey: 'Home',
+      sectionKey: 'HERO',
+      sectionType: 'HERO',
+      translations: [
+        {
+          ...baseSection.translations![0],
+          contentJson: {
+            images: ['/public/media/water-hero/file'],
+            stats: [
+              { title: 'Smart', description: 'Technology' },
+              { title: 'Clean', description: 'Water' },
+              { title: 'Sustainable', description: 'Future' },
+            ],
+            secondaryButtonText: 'Learn More',
+            secondaryButtonUrl: '/about',
+          },
+        },
+      ],
+    });
+
+    renderPreviewPage('water');
+
+    expect(await screen.findByText('Smart Water Solutions for Every Home')).toBeInTheDocument();
+    expect(screen.getByText('Smart')).toBeInTheDocument();
+    expect(screen.getByText('Technology')).toBeInTheDocument();
+    expect(screen.getByText('Sustainable')).toBeInTheDocument();
+    expect(screen.getByText('Explore Products')).toBeInTheDocument();
+    expect(screen.getByText('Learn More')).toBeInTheDocument();
+  });
+
+  it('does not canonicalize (or otherwise affect) a WASH section, even if it happened to share a WATER-legacy key string', async () => {
+    fetchCmsSectionByIdMock.mockResolvedValue({
+      ...baseSection,
+      project: 'WASH',
+      pageKey: 'Home',
+      sectionKey: 'HERO',
+      sectionType: 'Hero',
+      translations: [
+        {
+          ...baseSection.translations![0],
+          contentJson: { faqs: [{ question: 'Q', answer: 'A' }] },
+        },
+      ],
+    });
+
+    renderPreviewPage('wash');
+
+    // WASH's own registry has no "HERO" entry at all — this must render
+    // whatever the raw (unresolved) key/type combination produces, exactly
+    // as before this fix, proving the resolver is a strict no-op for WASH.
+    expect(await screen.findByText('Smart Water Solutions for Every Home')).toBeInTheDocument();
   });
 });

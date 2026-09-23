@@ -17,6 +17,7 @@ import { isGuidedPartnersSection } from '../../water/guided-water-partners-secti
 import { isGuidedVendingLocatorSection } from '../../water/guided-water-vending-locator-sections';
 import { isGuidedHomeCtaSection } from '../../water/guided-water-home-cta-sections';
 import { isGuidedWaterHeroSection } from '../../water/guided-water-hero-sections';
+import { isGuidedWhoWeAreSection } from '../../water/guided-water-who-we-are-sections';
 import { isGuidedContactInfoSection } from '../../wash/guided-wash-contact-info-sections';
 import { isGuidedContactOfficeSection } from '../../wash/guided-wash-contact-office-sections';
 import { isGuidedCtaSection } from '../../wash/guided-wash-cta-sections';
@@ -29,6 +30,7 @@ import { isTextOnlySection } from '../../wash/text-only-sections';
 import { getWaterStandardCardSectionConfig } from '../../water/water-standard-card-sections';
 import { isWaterTextOnlySection } from '../../water/text-only-sections';
 import { AboutPreviewEditor } from '../../water/components/about-preview-editor';
+import { WhoWeAreEditor } from '../../water/components/who-we-are-editor';
 import { GalleryEditor } from '../../water/components/gallery-editor';
 import { MissionVisionEditor } from '../../water/components/mission-vision-editor';
 import { FeaturedProductsEditor } from '../../water/components/featured-products-editor';
@@ -177,6 +179,7 @@ export function StructuredContentEditor({
         itemLabel={resolvedStandardCardConfig.itemLabel}
         jsonKey={resolvedStandardCardConfig.jsonKey}
         minItems={resolvedStandardCardConfig.minItems}
+        showLetterField={resolvedStandardCardConfig.showLetterField ?? false}
         value={value}
         onChange={onChange}
         error={error}
@@ -206,6 +209,10 @@ export function StructuredContentEditor({
 
   if (sectionKey && isWaterProject && isGuidedAboutPreviewSection(sectionKey)) {
     return <AboutPreviewEditor value={value} onChange={onChange} error={error} />;
+  }
+
+  if (sectionKey && isWaterProject && isGuidedWhoWeAreSection(sectionKey)) {
+    return <WhoWeAreEditor value={value} onChange={onChange} error={error} />;
   }
 
   if (sectionKey && isWaterProject && isGuidedWaterMissionVisionSection(sectionKey)) {
@@ -249,11 +256,18 @@ export function StructuredContentEditor({
   }
 
   if (sectionKey && isWaterProject && isGuidedWaterContactInfoSection(sectionKey)) {
-    return <ContactInfoEditor value={value} onChange={onChange} error={error} />;
+    return <ContactInfoEditor showLinkFields value={value} onChange={onChange} error={error} />;
   }
 
   if (sectionKey && isWaterProject && isGuidedWaterContactOfficeSection(sectionKey)) {
-    return <ContactOfficeEditor value={value} onChange={onChange} error={error} />;
+    return (
+      <ContactOfficeEditor
+        showAddressAndDirectionsFields
+        value={value}
+        onChange={onChange}
+        error={error}
+      />
+    );
   }
 
   const kind = detectKind(sectionType);

@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
-export type StandardCardItem = { title: string; description: string };
+export type StandardCardItem = { title: string; description: string; letter?: string };
 
 export type StandardCardsJsonKey = 'items' | 'features';
 
@@ -46,6 +46,7 @@ function parseRoot(value: string, jsonKey: StandardCardsJsonKey): ParsedRoot {
       ? raw.filter(isStandardCardItem).map((item) => ({
           title: typeof item.title === 'string' ? item.title : '',
           description: typeof item.description === 'string' ? item.description : '',
+          ...(typeof item.letter === 'string' ? { letter: item.letter } : {}),
         }))
       : [];
     const rest = { ...parsed };
@@ -87,6 +88,7 @@ export function StandardCardsEditor({
   itemLabel,
   jsonKey = 'items',
   minItems,
+  showLetterField = false,
   value,
   onChange,
   error,
@@ -95,6 +97,8 @@ export function StandardCardsEditor({
   jsonKey?: StandardCardsJsonKey;
   /** When set, shows a validation message if fewer items are saved than the public frontend requires. */
   minItems?: number;
+  /** Only a handful of consumers (e.g. Water's Core Value) render a per-card letter badge — everyone else (Benefits, Solution, ...) leaves this off and never sees the field. */
+  showLetterField?: boolean;
   value: string;
   onChange: (value: string) => void;
   error?: string;
@@ -123,7 +127,7 @@ export function StandardCardsEditor({
   const belowMinimum = typeof minItems === 'number' && cardItems.length < minItems;
   const pluralLabel = `${itemLabel.toLowerCase()}${itemLabel.toLowerCase().endsWith('s') ? '' : 's'}`;
 
-  function updateItem(index: number, key: keyof StandardCardItem, next: string) {
+  function updateItem(index: number, key: 'title' | 'description' | 'letter', next: string) {
     onChange(
       serializeItems(
         cardItems.map((item, i) => (i === index ? { ...item, [key]: next } : item)),
@@ -134,7 +138,10 @@ export function StandardCardsEditor({
   }
 
   function addItem() {
-    onChange(serializeItems([...cardItems, { title: '', description: '' }], jsonKey, rest));
+    const blank: StandardCardItem = showLetterField
+      ? { title: '', description: '', letter: '' }
+      : { title: '', description: '' };
+    onChange(serializeItems([...cardItems, blank], jsonKey, rest));
   }
 
   function removeItem(index: number) {
@@ -164,6 +171,25 @@ export function StandardCardsEditor({
           <p className="text-saat-ink text-[10px] font-bold sm:col-span-2">
             {itemLabel} {index + 1}
           </p>
+
+          {showLetterField && (
+            <div>
+              <Label
+                htmlFor={`standard-cards-${itemLabel}-${index}-letter`}
+                className="mb-1 block text-[10px] font-bold text-[#44546F]"
+              >
+                Letter
+              </Label>
+              <Input
+                id={`standard-cards-${itemLabel}-${index}-letter`}
+                value={item.letter ?? ''}
+                onChange={(event) => updateItem(index, 'letter', event.target.value)}
+                placeholder="e.g. S"
+                maxLength={3}
+                className="text-saat-ink h-9 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+              />
+            </div>
+          )}
 
           <div>
             <Label

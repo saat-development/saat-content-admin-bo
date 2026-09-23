@@ -11,7 +11,7 @@ function renderVendingLocator(
   return render(
     <StructuredContentEditor
       sectionType="CUSTOM"
-      sectionKey="VENDING_LOCATOR"
+      sectionKey="home-water-vending-map"
       slug={slug}
       value={value}
       onChange={onChange}
@@ -78,7 +78,7 @@ describe('WATER Home VENDING_LOCATOR (via StructuredContentEditor)', () => {
     render(
       <StructuredContentEditor
         sectionType="CTA"
-        sectionKey="HOME_CTA"
+        sectionKey="home-cta"
         slug="water"
         value=""
         onChange={() => {}}

@@ -11,7 +11,7 @@ function renderHomeCta(
   return render(
     <StructuredContentEditor
       sectionType="CTA"
-      sectionKey="HOME_CTA"
+      sectionKey="home-cta"
       slug={slug}
       value={value}
       onChange={onChange}
@@ -97,7 +97,7 @@ describe('WATER Home HOME_CTA (via StructuredContentEditor)', () => {
     const aboutRender = render(
       <StructuredContentEditor
         sectionType="CTA"
-        sectionKey="ABOUT_CTA"
+        sectionKey="about-cta"
         slug="water"
         value=""
         onChange={() => {}}
@@ -109,7 +109,7 @@ describe('WATER Home HOME_CTA (via StructuredContentEditor)', () => {
     render(
       <StructuredContentEditor
         sectionType="CTA"
-        sectionKey="CONTACT_CTA"
+        sectionKey="contact-cta"
         slug="water"
         value=""
         onChange={() => {}}
@@ -122,7 +122,7 @@ describe('WATER Home HOME_CTA (via StructuredContentEditor)', () => {
     render(
       <StructuredContentEditor
         sectionType="STATS"
-        sectionKey="IMPACT_STATS"
+        sectionKey="home-impact"
         slug="water"
         value=""
         onChange={() => {}}

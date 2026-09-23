@@ -11,7 +11,7 @@ function renderHowItWorks(
   return render(
     <StructuredContentEditor
       sectionType="FEATURES"
-      sectionKey="HOW_IT_WORKS"
+      sectionKey="home-how-it-works"
       slug={slug}
       value={value}
       onChange={onChange}
@@ -44,7 +44,7 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     render(
       <StructuredContentEditor
         sectionType="FEATURES"
-        sectionKey="BENEFITS"
+        sectionKey="home-benefits"
         slug="water"
         value=""
         onChange={() => {}}
@@ -59,7 +59,7 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     render(
       <StructuredContentEditor
         sectionType="CUSTOM"
-        sectionKey="HOME_ABOUT_PREVIEW"
+        sectionKey="home-about"
         slug="water"
         value=""
         onChange={() => {}}
@@ -74,7 +74,7 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     render(
       <StructuredContentEditor
         sectionType="CARDS"
-        sectionKey="FEATURED_PRODUCTS"
+        sectionKey="home-featured-products"
         slug="water"
         value=""
         onChange={() => {}}
@@ -122,9 +122,9 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     expect(screen.getAllByLabelText('Description')).toHaveLength(3);
   });
 
-  it('hydrates the 3 real Water steps and the title highlight from stored contentJson', () => {
+  it('hydrates the 3 real Water items and the title highlight from stored contentJson', () => {
     renderHowItWorks(
-      JSON.stringify({ titleHighlight: 'Better Water.', steps: realWaterSteps }),
+      JSON.stringify({ titleHighlight: 'Better Water.', items: realWaterSteps }),
       () => {},
     );
 
@@ -135,23 +135,41 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     expect(screen.getByDisplayValue('Enjoy & Save')).toBeInTheDocument();
   });
 
+  it('migrates legacy steps into items on load, and stops persisting the old key on save (regression: previously silently deleted these values)', () => {
+    const onChange = vi.fn();
+    renderHowItWorks(
+      JSON.stringify({ titleHighlight: 'Better Water.', steps: realWaterSteps }),
+      onChange,
+    );
+
+    expect(screen.getByDisplayValue('Choose Your Solution')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Get Clean Water')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Enjoy & Save')).toBeInTheDocument();
+
+    fireEvent.change(screen.getAllByLabelText('Title')[0], { target: { value: 'Updated' } });
+
+    const lastCall = JSON.parse(onChange.mock.calls.at(-1)?.[0] as string);
+    expect(lastCall.items[0].title).toBe('Updated');
+    expect(lastCall.steps).toBeUndefined();
+  });
+
   it('editing the title highlight serializes it into contentJson', () => {
     const onChange = vi.fn();
-    renderHowItWorks(JSON.stringify({ titleHighlight: '', steps: realWaterSteps }), onChange);
+    renderHowItWorks(JSON.stringify({ titleHighlight: '', items: realWaterSteps }), onChange);
 
     fireEvent.change(screen.getByLabelText('Title Highlight'), {
       target: { value: 'Better Water.' },
     });
 
     expect(onChange).toHaveBeenCalledWith(
-      JSON.stringify({ titleHighlight: 'Better Water.', steps: realWaterSteps }, null, 2),
+      JSON.stringify({ titleHighlight: 'Better Water.', items: realWaterSteps }, null, 2),
     );
   });
 
   it('editing a step title serializes it into the correct step, leaving others unchanged', () => {
     const onChange = vi.fn();
     renderHowItWorks(
-      JSON.stringify({ titleHighlight: 'Better Water.', steps: realWaterSteps }),
+      JSON.stringify({ titleHighlight: 'Better Water.', items: realWaterSteps }),
       onChange,
     );
 
@@ -161,12 +179,12 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
 
     const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
     const parsed = JSON.parse(lastCall);
-    expect(parsed.steps[0].title).toBe('Choose Your Solution');
-    expect(parsed.steps[1].title).toBe('Updated Step Two');
-    expect(parsed.steps[2].title).toBe('Enjoy & Save');
+    expect(parsed.items[0].title).toBe('Choose Your Solution');
+    expect(parsed.items[1].title).toBe('Updated Step Two');
+    expect(parsed.items[2].title).toBe('Enjoy & Save');
   });
 
-  it('handles undefined/null-like/empty contentJson without crashing, showing 3 blank steps', () => {
+  it('handles undefined/null-like/empty contentJson without crashing, showing 3 blank items', () => {
     const { unmount: unmount1 } = renderHowItWorks('', () => {});
     unmount1();
     const { unmount: unmount2 } = renderHowItWorks('   ', () => {});
@@ -179,18 +197,18 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     expect(screen.getByText('Step 3')).toBeInTheDocument();
   });
 
-  it('pads a malformed/incomplete steps array up to exactly 3 without crashing', () => {
-    renderHowItWorks(JSON.stringify({ steps: [{ title: 'Only one' }] }), () => {});
+  it('pads a malformed/incomplete items array up to exactly 3 without crashing', () => {
+    renderHowItWorks(JSON.stringify({ items: [{ title: 'Only one' }] }), () => {});
 
     expect(screen.getByDisplayValue('Only one')).toBeInTheDocument();
     expect(screen.getByText('Step 2')).toBeInTheDocument();
     expect(screen.getByText('Step 3')).toBeInTheDocument();
   });
 
-  it('truncates a steps array longer than 3 down to exactly 3', () => {
+  it('truncates a items array longer than 3 down to exactly 3', () => {
     renderHowItWorks(
       JSON.stringify({
-        steps: [
+        items: [
           { title: 'One', description: 'A' },
           { title: 'Two', description: 'B' },
           { title: 'Three', description: 'C' },
@@ -205,8 +223,8 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     expect(screen.queryByText('Step 4')).not.toBeInTheDocument();
   });
 
-  it('ignores non-array/malformed steps values (e.g. steps as a string) and falls back to 3 blanks', () => {
-    renderHowItWorks(JSON.stringify({ steps: 'oops' }), () => {});
+  it('ignores non-array/malformed items values (e.g. items as a string) and falls back to 3 blanks', () => {
+    renderHowItWorks(JSON.stringify({ items: 'oops' }), () => {});
 
     expect(screen.getByText('Step 1')).toBeInTheDocument();
     expect(screen.getByText('Step 3')).toBeInTheDocument();
@@ -217,7 +235,7 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     renderHowItWorks(
       JSON.stringify({
         titleHighlight: 'Better Water.',
-        steps: realWaterSteps,
+        items: realWaterSteps,
         legacyField: 'keep me',
       }),
       onChange,
@@ -230,11 +248,11 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
     const parsed = JSON.parse(lastCall);
     expect(parsed.legacyField).toBe('keep me');
-    expect(parsed.steps[0].title).toBe('Updated Step One');
+    expect(parsed.items[0].title).toBe('Updated Step One');
   });
 
-  it('does not add a media/image field for steps — the section has no images in the frontend', () => {
-    renderHowItWorks(JSON.stringify({ steps: realWaterSteps }), () => {});
+  it('does not add a media/image field for items — the section has no images in the frontend', () => {
+    renderHowItWorks(JSON.stringify({ items: realWaterSteps }), () => {});
 
     expect(screen.queryByText(/primary media/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/image/i)).not.toBeInTheDocument();

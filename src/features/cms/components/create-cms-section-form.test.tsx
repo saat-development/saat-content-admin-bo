@@ -825,17 +825,19 @@ describe('CreateCmsSectionForm', () => {
       expect(screen.queryByRole('option', { name: 'Services' })).not.toBeInTheDocument();
     });
 
-    it('slug="water" derives WATER sectionKey/sectionType (not WASH\'s) from the selected Home section', async () => {
+    it('slug="water" derives WATER\'s own sectionType (not WASH\'s) from the selected Home section, even though the sectionKey string is now shared', async () => {
       const user = userEvent.setup();
       renderForm('water');
 
       await selectSection(user, 'Hero');
 
-      // WASH's "Hero" resolves to sectionKey "home-hero" / type "Hero";
-      // WATER's must resolve to its own values, never WASH's.
-      expect(screen.getByText('Section Key: HERO')).toBeInTheDocument();
+      // WATER's Home "Hero" now deliberately shares its sectionKey string
+      // ("home-hero") with WASH's, to match saatwater-fe's own hardcoded
+      // lookup — but sectionType stays WATER's own uppercase "HERO",
+      // distinct from WASH's lowercase "Hero".
+      expect(screen.getByText('Section Key: home-hero')).toBeInTheDocument();
       expect(screen.getByText('Section Type: HERO')).toBeInTheDocument();
-      expect(screen.queryByText('Section Key: home-hero')).not.toBeInTheDocument();
+      expect(screen.queryByText('Section Type: Hero')).not.toBeInTheDocument();
     });
 
     it('slug="water" now also has a guided Section selector for About (curated, not free text)', async () => {
@@ -863,6 +865,66 @@ describe('CreateCmsSectionForm', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('slug="water" blocks creating "Hero" (home-hero) as a duplicate when a row already exists under that exact key', async () => {
+      const user = userEvent.setup();
+      fetchCmsSectionsMock.mockResolvedValue({
+        data: [
+          {
+            id: 'existing-hero',
+            project: 'WATER',
+            pageKey: 'Home',
+            sectionKey: 'home-hero',
+            sectionType: 'HERO',
+            status: 'PUBLISHED',
+            displayOrder: 0,
+            primaryMediaId: null,
+            publishAt: null,
+            unpublishAt: null,
+            createdAt: '2026-08-01T00:00:00.000Z',
+            updatedAt: '2026-08-01T00:00:00.000Z',
+          },
+        ],
+        meta: { page: 1, limit: 100, total: 1, totalPages: 1 },
+      });
+      renderForm('water');
+
+      const comboboxes = screen.getAllByRole('combobox');
+      await user.click(comboboxes[1]);
+      expect(
+        await screen.findByRole('option', { name: /Hero \(already exists\)/ }),
+      ).toBeInTheDocument();
+    });
+
+    it('slug="water" blocks creating "Featured Products" (home-featured-products) as a duplicate when a row still sits under the pre-migration legacy key "FEATURED_PRODUCTS" (regression: Codex finding — duplicate prevention comparing exact keys only)', async () => {
+      const user = userEvent.setup();
+      fetchCmsSectionsMock.mockResolvedValue({
+        data: [
+          {
+            id: 'legacy-featured-products',
+            project: 'WATER',
+            pageKey: 'Home',
+            sectionKey: 'FEATURED_PRODUCTS',
+            sectionType: 'CARDS',
+            status: 'PUBLISHED',
+            displayOrder: 0,
+            primaryMediaId: null,
+            publishAt: null,
+            unpublishAt: null,
+            createdAt: '2026-08-01T00:00:00.000Z',
+            updatedAt: '2026-08-01T00:00:00.000Z',
+          },
+        ],
+        meta: { page: 1, limit: 100, total: 1, totalPages: 1 },
+      });
+      renderForm('water');
+
+      const comboboxes = screen.getAllByRole('combobox');
+      await user.click(comboboxes[1]);
+      expect(
+        await screen.findByRole('option', { name: /Featured Products \(already exists\)/ }),
+      ).toBeInTheDocument();
+    });
+
     it('slug="water" can create a curated About section end-to-end', async () => {
       const user = userEvent.setup();
       createCmsSectionMock.mockResolvedValue({ id: 'section-about-mission-vision' });
@@ -870,8 +932,12 @@ describe('CreateCmsSectionForm', () => {
 
       await selectPageAndSection(user, 'About', 'Mission & Vision');
       await user.type(screen.getByLabelText('Title'), 'Our Mission & Vision');
-      await user.type(screen.getByLabelText('Mission'), 'Eliminate water insecurity.');
-      await user.type(screen.getByLabelText('Vision'), 'Clean water for every household.');
+      await user.type(screen.getByLabelText('Mission Label'), 'MISSION');
+      await user.type(screen.getByLabelText('Mission Title'), 'Eliminating Water Insecurity');
+      await user.type(screen.getByLabelText('Mission Body'), 'Eliminate water insecurity.');
+      await user.type(screen.getByLabelText('Vision Label'), 'VISION');
+      await user.type(screen.getByLabelText('Vision Title'), 'Clean Water For Every Household');
+      await user.type(screen.getByLabelText('Vision Body'), 'Clean water for every household.');
 
       const [saveButton] = screen.getAllByRole('button', { name: /save draft/i });
       await user.click(saveButton);
@@ -881,7 +947,7 @@ describe('CreateCmsSectionForm', () => {
           expect.objectContaining({
             project: 'WATER',
             pageKey: 'About',
-            sectionKey: 'ABOUT_MISSION_VISION',
+            sectionKey: 'about-mission-vision',
             sectionType: 'CUSTOM',
           }),
         );
@@ -895,13 +961,16 @@ describe('CreateCmsSectionForm', () => {
 
       await selectPageAndSection(user, 'Contact', 'Information');
       await user.type(screen.getByLabelText('Title'), 'Get in Touch');
-      // Reuses the exact same ContactInfoEditor as WASH's contact-info.
+      // Reuses the exact same ContactInfoEditor as WASH's contact-info, plus
+      // Water's extra Link/Action Label fields.
       await user.click(screen.getByRole('button', { name: '+ Add Contact Item' }));
       // Water now validates guided content just like WASH — fill the item
       // completely so this "can create" test isn't blocked by that.
       await user.type(screen.getByPlaceholderText(/call us/i), 'Call Us');
-      await user.type(screen.getByPlaceholderText(/\+855/), '+855 12 345 678');
+      await user.type(screen.getByLabelText('Value'), '+855 12 345 678');
       await user.type(screen.getByPlaceholderText(/mon-sat/i), 'Mon–Sat, 8am–6pm');
+      await user.type(screen.getByLabelText('Link'), 'tel:+85512345678');
+      await user.type(screen.getByLabelText('Action Label'), 'Call Now');
 
       const [saveButton] = screen.getAllByRole('button', { name: /save draft/i });
       await user.click(saveButton);
@@ -911,7 +980,7 @@ describe('CreateCmsSectionForm', () => {
           expect.objectContaining({
             project: 'WATER',
             pageKey: 'Contact',
-            sectionKey: 'CONTACT_INFO',
+            sectionKey: 'contact-info',
             sectionType: 'CONTACT',
           }),
         );
@@ -940,7 +1009,7 @@ describe('CreateCmsSectionForm', () => {
           expect.objectContaining({
             project: 'WATER',
             pageKey: 'Solutions',
-            sectionKey: 'SOLUTIONS_VENDING',
+            sectionKey: 'solutions-vending',
             sectionType: 'CARDS',
           }),
         );
@@ -1094,7 +1163,7 @@ describe('CreateCmsSectionForm', () => {
 
       await waitFor(() => {
         expect(createCmsSectionMock).toHaveBeenCalledWith(
-          expect.objectContaining({ sectionKey: 'SOLUTIONS_BUSINESS', project: 'WATER' }),
+          expect.objectContaining({ sectionKey: 'solutions-business', project: 'WATER' }),
         );
       });
       expect(

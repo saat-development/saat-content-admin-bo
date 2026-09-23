@@ -4,23 +4,28 @@ import {
   findWaterSectionByKey,
   getWaterSectionsForPage,
   isWaterPageKey,
+  resolveCanonicalWaterSectionKey,
   WATER_PAGE_OPTIONS,
+  WATER_SECTION_KEY_ALIASES,
   WATER_SECTIONS,
 } from './water-sections';
 import { WASH_SECTIONS, WASH_PAGE_OPTIONS } from '../wash/wash-sections';
 
+// All WATER sectionKeys are lowercase-kebab, matching WASH's own convention
+// exactly. 8 of these also match the literal string saatwater-fe's existing
+// Home components already call indexHomeSections(sections).get('...') with.
 const EXPECTED_HOME_SECTION_KEYS = [
-  'HERO',
-  'BENEFITS',
-  'HOME_ABOUT_PREVIEW',
-  'FEATURED_PRODUCTS',
-  'HOW_IT_WORKS',
-  'IMPACT_STATS',
-  'TESTIMONIALS',
-  'PARTNERS_LOGOS',
-  'FAQ',
-  'VENDING_LOCATOR',
-  'HOME_CTA',
+  'home-hero',
+  'home-benefits',
+  'home-about',
+  'home-featured-products',
+  'home-how-it-works',
+  'home-impact',
+  'home-testimonials',
+  'home-partners',
+  'home-faq',
+  'home-water-vending-map',
+  'home-cta',
 ];
 
 describe('WATER Home CMS mapping', () => {
@@ -41,17 +46,17 @@ describe('WATER Home CMS mapping', () => {
 
   it('all 11 expected sectionKeys exist with their proposed sectionType', () => {
     const expectedTypes: Record<string, string> = {
-      HERO: 'HERO',
-      BENEFITS: 'FEATURES',
-      HOME_ABOUT_PREVIEW: 'CUSTOM',
-      FEATURED_PRODUCTS: 'CARDS',
-      HOW_IT_WORKS: 'FEATURES',
-      IMPACT_STATS: 'STATS',
-      TESTIMONIALS: 'CUSTOM',
-      PARTNERS_LOGOS: 'CUSTOM',
-      FAQ: 'FAQ',
-      VENDING_LOCATOR: 'CUSTOM',
-      HOME_CTA: 'CTA',
+      'home-hero': 'HERO',
+      'home-benefits': 'FEATURES',
+      'home-about': 'CUSTOM',
+      'home-featured-products': 'CARDS',
+      'home-how-it-works': 'FEATURES',
+      'home-impact': 'STATS',
+      'home-testimonials': 'CUSTOM',
+      'home-partners': 'CUSTOM',
+      'home-faq': 'FAQ',
+      'home-water-vending-map': 'CUSTOM',
+      'home-cta': 'CTA',
     };
 
     for (const [sectionKey, sectionType] of Object.entries(expectedTypes)) {
@@ -82,15 +87,15 @@ describe('WATER Home CMS mapping', () => {
 
   it('WATER About contains the 9-section restructure with the expected sectionType per key', () => {
     const expectedTypes: Record<string, string> = {
-      ABOUT_HERO: 'HERO',
-      ABOUT_WHO_WE_ARE: 'ABOUT',
-      ABOUT_PURPOSE: 'CUSTOM',
-      ABOUT_MISSION_VISION: 'CUSTOM',
-      ABOUT_CORE_VALUE: 'CARDS',
-      ABOUT_SOLUTION: 'CARDS',
-      ABOUT_GALLERY: 'CUSTOM',
-      ABOUT_PARTNER: 'CUSTOM',
-      ABOUT_CTA: 'CTA',
+      'about-hero': 'HERO',
+      'about-who-we-are': 'ABOUT',
+      'about-purpose': 'CUSTOM',
+      'about-mission-vision': 'CUSTOM',
+      'about-core-value': 'CARDS',
+      'about-solution': 'CARDS',
+      'about-gallery': 'CUSTOM',
+      'about-partner': 'CUSTOM',
+      'about-cta': 'CTA',
     };
 
     expect(WATER_SECTIONS.About).toHaveLength(Object.keys(expectedTypes).length);
@@ -104,15 +109,15 @@ describe('WATER Home CMS mapping', () => {
   it('WATER About sections are in the exact required order', () => {
     const actualOrder = WATER_SECTIONS.About.map((section) => section.sectionKey);
     expect(actualOrder).toEqual([
-      'ABOUT_HERO',
-      'ABOUT_WHO_WE_ARE',
-      'ABOUT_PURPOSE',
-      'ABOUT_MISSION_VISION',
-      'ABOUT_CORE_VALUE',
-      'ABOUT_SOLUTION',
-      'ABOUT_GALLERY',
-      'ABOUT_PARTNER',
-      'ABOUT_CTA',
+      'about-hero',
+      'about-who-we-are',
+      'about-purpose',
+      'about-mission-vision',
+      'about-core-value',
+      'about-solution',
+      'about-gallery',
+      'about-partner',
+      'about-cta',
     ]);
   });
 
@@ -124,10 +129,10 @@ describe('WATER Home CMS mapping', () => {
 
   it('WATER Contact contains the 4-section restructure (hero, information, location, cta)', () => {
     const expectedTypes: Record<string, string> = {
-      CONTACT_HERO: 'HERO',
-      CONTACT_INFO: 'CONTACT',
-      CONTACT_LOCATION: 'CONTACT',
-      CONTACT_CTA: 'CTA',
+      'contact-hero': 'HERO',
+      'contact-info': 'CONTACT',
+      'contact-location': 'CONTACT',
+      'contact-cta': 'CTA',
     };
 
     expect(WATER_SECTIONS.Contact).toHaveLength(Object.keys(expectedTypes).length);
@@ -146,12 +151,12 @@ describe('WATER Home CMS mapping', () => {
 
   it('WATER Solutions contains a Hero plus one cards section per solution area', () => {
     const expectedTypes: Record<string, string> = {
-      SOLUTIONS_HERO: 'HERO',
-      SOLUTIONS_HOUSEHOLD_FILTERS: 'CARDS',
-      SOLUTIONS_VENDING: 'CARDS',
-      SOLUTIONS_BUSINESS: 'CARDS',
-      SOLUTIONS_REPLACEMENT_FILTERS: 'CARDS',
-      SOLUTIONS_INSTALLATION_EDUCATION: 'CARDS',
+      'solutions-hero': 'HERO',
+      'solutions-household-filters': 'CARDS',
+      'solutions-vending': 'CARDS',
+      'solutions-business': 'CARDS',
+      'solutions-replacement-filters': 'CARDS',
+      'solutions-installation-education': 'CARDS',
     };
 
     expect(WATER_SECTIONS.Solutions).toHaveLength(Object.keys(expectedTypes).length);
@@ -166,15 +171,88 @@ describe('WATER Home CMS mapping', () => {
     expect(isWaterPageKey('Solutions')).toBe(true);
   });
 
-  it('no new WATER sectionKey collides with a WASH sectionKey, across every page', () => {
+  it("WATER Home's renamed sectionKeys that happen to match a WASH string are deliberate, not a leak — rows are isolated by project in the database and dispatch is isolated by slug in the admin UI", () => {
+    // Of the 8 renamed keys, these 5 happen to coincide with a pre-existing
+    // WASH Home key (both frontends independently converged on the same
+    // "home-hero"/"home-benefits"/etc. convention); the other 3
+    // (home-impact, home-testimonials, home-water-vending-map) are strings
+    // WASH's own Home never used at all.
+    const washHomeKeys = new Set(WASH_SECTIONS.Home.map((s) => s.sectionKey));
+    const coincidentallyShared = [
+      'home-hero',
+      'home-benefits',
+      'home-about',
+      'home-how-it-works',
+      'home-cta',
+    ];
+
+    for (const key of coincidentallyShared) {
+      expect(washHomeKeys.has(key), `expected WASH to also have "${key}"`).toBe(true);
+      expect(
+        WATER_SECTIONS.Home.some((s) => s.sectionKey === key),
+        `expected WATER Home to also have "${key}"`,
+      ).toBe(true);
+    }
+
+    for (const key of ['home-impact', 'home-testimonials', 'home-water-vending-map']) {
+      expect(washHomeKeys.has(key), `expected WASH to NOT have "${key}"`).toBe(false);
+      expect(
+        WATER_SECTIONS.Home.some((s) => s.sectionKey === key),
+        `expected WATER Home to have "${key}"`,
+      ).toBe(true);
+    }
+  });
+
+  it("WATER's About/Contact sectionKeys now also coincidentally match WASH's own key strings (same lowercase-kebab convention, independently authored) — isolation comes from project scoping, not from unique strings", () => {
+    // Both projects independently converged on "about-hero"/"about-who-we-are"
+    // and "contact-hero"/"contact-info" for their respective Hero/first
+    // sections. This is safe because CMS rows are isolated by the `project`
+    // column and every dispatch/validation path scopes by project (slug)
+    // before matching sectionKey — see the "cross-project isolation" tests
+    // in structured-content-editor.test.tsx and cms-section-registry.spec.ts
+    // (backend) for the actual isolation proof.
+    const washAboutKeys = new Set(WASH_SECTIONS.About.map((s) => s.sectionKey));
+    const washContactKeys = new Set(WASH_SECTIONS.Contact.map((s) => s.sectionKey));
+
+    for (const key of ['about-hero', 'about-who-we-are']) {
+      expect(washAboutKeys.has(key), `expected WASH About to also have "${key}"`).toBe(true);
+      expect(
+        WATER_SECTIONS.About.some((s) => s.sectionKey === key),
+        `expected WATER About to also have "${key}"`,
+      ).toBe(true);
+    }
+
+    for (const key of ['contact-hero', 'contact-info']) {
+      expect(washContactKeys.has(key), `expected WASH Contact to also have "${key}"`).toBe(true);
+      expect(
+        WATER_SECTIONS.Contact.some((s) => s.sectionKey === key),
+        `expected WATER Contact to also have "${key}"`,
+      ).toBe(true);
+    }
+  });
+
+  it('no WATER sectionKey collides with a WASH sectionKey outside the known coincidentally-shared keys', () => {
     const washKeys = new Set([
       ...WASH_SECTIONS.Home.map((s) => s.sectionKey),
       ...WASH_SECTIONS.About.map((s) => s.sectionKey),
       ...WASH_SECTIONS.Contact.map((s) => s.sectionKey),
     ]);
+    const coincidentallySharedByPage: Record<string, Set<string>> = {
+      Home: new Set([
+        'home-hero',
+        'home-benefits',
+        'home-about',
+        'home-how-it-works',
+        'home-faq',
+        'home-cta',
+      ]),
+      About: new Set(['about-hero', 'about-who-we-are']),
+      Contact: new Set(['contact-hero', 'contact-info']),
+    };
 
-    for (const page of Object.values(WATER_SECTIONS)) {
+    for (const [pageKey, page] of Object.entries(WATER_SECTIONS)) {
       for (const section of page) {
+        if (coincidentallySharedByPage[pageKey]?.has(section.sectionKey)) continue;
         expect(washKeys.has(section.sectionKey)).toBe(false);
       }
     }
@@ -190,9 +268,12 @@ describe('WATER Home CMS mapping', () => {
     expect(findWaterSectionByKey('Home', 'NOT_A_REAL_SECTION')).toBeUndefined();
   });
 
-  it('does not mutate or duplicate WASH mappings', () => {
-    // WASH keeps its own lowercase-hyphen sectionKey convention and its own
-    // page/section counts, completely independent of the new WATER config.
+  it("does not mutate or duplicate WASH's own mapping structure", () => {
+    // WASH's own page/section counts and array are untouched by the WATER
+    // config change — WATER's Home now happens to reuse 8 of the same
+    // sectionKey strings (see the dedicated "deliberately shared" test
+    // above), but that's WATER's registry entry pointing at the same
+    // string, not a mutation of WASH_SECTIONS itself.
     expect(WASH_PAGE_OPTIONS).toEqual({ Home: 'Home', About: 'About', Contact: 'Contact' });
     expect(WASH_SECTIONS.Home.map((s) => s.sectionKey)).toEqual([
       'home-hero',
@@ -204,11 +285,32 @@ describe('WATER Home CMS mapping', () => {
       'home-cta',
     ]);
     expect(WASH_SECTIONS.Home).toHaveLength(7);
+  });
 
-    // No WATER sectionKey collides with a WASH sectionKey.
-    const washKeys = new Set(WASH_SECTIONS.Home.map((s) => s.sectionKey));
-    for (const section of WATER_SECTIONS.Home) {
-      expect(washKeys.has(section.sectionKey)).toBe(false);
-    }
+  describe('resolveCanonicalWaterSectionKey / WATER_SECTION_KEY_ALIASES (regression: Codex finding — duplicate prevention comparing exact keys only)', () => {
+    it('resolves every one of the 30 renamed WATER sectionKeys to its new canonical key', () => {
+      for (const [oldKey, newKey] of Object.entries(WATER_SECTION_KEY_ALIASES)) {
+        expect(resolveCanonicalWaterSectionKey(oldKey)).toBe(newKey);
+      }
+    });
+
+    it('every alias target is a real, currently-registered WATER sectionKey', () => {
+      const allCurrentKeys = new Set(
+        Object.values(WATER_SECTIONS).flatMap((page) => page.map((s) => s.sectionKey)),
+      );
+      for (const newKey of Object.values(WATER_SECTION_KEY_ALIASES)) {
+        expect(allCurrentKeys.has(newKey), `expected "${newKey}" to be a real WATER key`).toBe(
+          true,
+        );
+      }
+    });
+
+    it('leaves an already-canonical or unrelated key untouched', () => {
+      expect(resolveCanonicalWaterSectionKey('home-hero')).toBe('home-hero');
+      expect(resolveCanonicalWaterSectionKey('home-featured-products')).toBe(
+        'home-featured-products',
+      );
+      expect(resolveCanonicalWaterSectionKey('not-a-real-key')).toBe('not-a-real-key');
+    });
   });
 });

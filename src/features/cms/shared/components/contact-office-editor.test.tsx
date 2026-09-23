@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { isContactOfficeAddressAndDirectionsIncomplete } from './contact-office-editor';
 import { StructuredContentEditor } from './structured-content-editor';
 
 function renderContactOffice(value: string, onChange: (value: string) => void) {
@@ -251,5 +252,93 @@ describe('ContactOfficeEditor (via StructuredContentEditor + sectionKey "contact
     const textarea = screen.getByRole('textbox');
     expect(textarea).toHaveValue(JSON.stringify({ items: [{ title: 'A' }] }));
     expect(screen.queryByRole('button', { name: /\+ Add/ })).not.toBeInTheDocument();
+  });
+});
+
+function renderWaterContactLocation(value: string, onChange: (value: string) => void) {
+  return render(
+    <StructuredContentEditor
+      sectionType="CONTACT"
+      sectionKey="contact-location"
+      slug="water"
+      value={value}
+      onChange={onChange}
+    />,
+  );
+}
+
+describe('ContactOfficeEditor — Water CONTACT_LOCATION adds address + directions fields', () => {
+  it('renders Address Line 1/2 and Get Directions URL for Water', () => {
+    renderWaterContactLocation(JSON.stringify({ details: [], mapQuery: 'Q' }), vi.fn());
+
+    expect(screen.getByLabelText('Address Line 1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Address Line 2')).toBeInTheDocument();
+    expect(screen.getByLabelText('Get Directions URL')).toBeInTheDocument();
+  });
+
+  it('does NOT render the new fields for WASH (same shared editor)', () => {
+    renderContactOffice(JSON.stringify({ details: [], mapQuery: 'Q' }), vi.fn());
+
+    expect(screen.queryByLabelText('Address Line 1')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Get Directions URL')).not.toBeInTheDocument();
+  });
+
+  it('editing the new fields serializes them alongside details/mapQuery', () => {
+    const onChange = vi.fn();
+    renderWaterContactLocation(JSON.stringify({ details: [], mapQuery: 'Q' }), onChange);
+
+    fireEvent.change(screen.getByLabelText('Address Line 1'), {
+      target: { value: 'SAAT R&D Center' },
+    });
+    let lastCall = JSON.parse(onChange.mock.calls.at(-1)?.[0] as string);
+    expect(lastCall.addressLine1).toBe('SAAT R&D Center');
+
+    fireEvent.change(screen.getByLabelText('Address Line 2'), {
+      target: { value: 'Phnom Penh, Cambodia' },
+    });
+    lastCall = JSON.parse(onChange.mock.calls.at(-1)?.[0] as string);
+    expect(lastCall.addressLine2).toBe('Phnom Penh, Cambodia');
+
+    fireEvent.change(screen.getByLabelText('Get Directions URL'), {
+      target: { value: 'https://maps.app.goo.gl/xyz' },
+    });
+    lastCall = JSON.parse(onChange.mock.calls.at(-1)?.[0] as string);
+    expect(lastCall.directionsUrl).toBe('https://maps.app.goo.gl/xyz');
+    expect(lastCall.mapQuery).toBe('Q');
+  });
+
+  it('does not add blank directionsUrl/addressLine keys to an existing WASH-shaped save', () => {
+    const onChange = vi.fn();
+    renderContactOffice(JSON.stringify({ details: [], mapQuery: 'Q' }), onChange);
+
+    fireEvent.change(screen.getByLabelText('Map Query'), { target: { value: 'Q2' } });
+
+    const saved = JSON.parse(onChange.mock.calls.at(-1)?.[0] as string);
+    expect(saved).toEqual({ details: [], mapQuery: 'Q2' });
+    expect(saved).not.toHaveProperty('directionsUrl');
+    expect(saved).not.toHaveProperty('addressLine1');
+    expect(saved).not.toHaveProperty('addressLine2');
+  });
+});
+
+describe('isContactOfficeAddressAndDirectionsIncomplete', () => {
+  it('is incomplete when any of the three fields is missing', () => {
+    expect(
+      isContactOfficeAddressAndDirectionsIncomplete(
+        JSON.stringify({ addressLine1: 'A', addressLine2: 'B' }),
+      ),
+    ).toBe(true);
+  });
+
+  it('is complete once all three fields are filled', () => {
+    expect(
+      isContactOfficeAddressAndDirectionsIncomplete(
+        JSON.stringify({ addressLine1: 'A', addressLine2: 'B', directionsUrl: 'C' }),
+      ),
+    ).toBe(false);
+  });
+
+  it('is incomplete when totally blank', () => {
+    expect(isContactOfficeAddressAndDirectionsIncomplete('')).toBe(true);
   });
 });

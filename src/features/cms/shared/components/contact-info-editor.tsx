@@ -19,6 +19,8 @@ export type ContactInfoItem = {
   title: string;
   value: string;
   description: string;
+  href?: string;
+  action?: string;
 };
 
 type ParsedRoot = {
@@ -60,6 +62,8 @@ function parseRoot(value: string): ParsedRoot {
           title: typeof item.title === 'string' ? item.title : '',
           value: typeof item.value === 'string' ? item.value : '',
           description: typeof item.description === 'string' ? item.description : '',
+          ...(typeof item.href === 'string' ? { href: item.href } : {}),
+          ...(typeof item.action === 'string' ? { action: item.action } : {}),
         }))
       : [];
     const rest = { ...parsed };
@@ -75,17 +79,24 @@ function serializeItems(contactItems: ContactInfoItem[], rest: Record<string, un
   return JSON.stringify({ ...rest, items: contactItems }, null, 2);
 }
 
-export function countIncompleteContactInfoItems(value: string): number {
+export function countIncompleteContactInfoItems(value: string, requireLinks = false): number {
   return parseRoot(value).contactItems.filter(
-    (item) => !item.title.trim() || !item.value.trim() || !item.description.trim(),
+    (item) =>
+      !item.title.trim() ||
+      !item.value.trim() ||
+      !item.description.trim() ||
+      (requireLinks && (!item.href?.trim() || !item.action?.trim())),
   ).length;
 }
 
 export function ContactInfoEditor({
+  showLinkFields = false,
   value,
   onChange,
   error,
 }: {
+  /** Water's contact-info cards are clickable links; WASH's are not, so it keeps the original 4-field shape by default. */
+  showLinkFields?: boolean;
   value: string;
   onChange: (value: string) => void;
   error?: string;
@@ -122,9 +133,10 @@ export function ContactInfoEditor({
   }
 
   function addItem() {
-    onChange(
-      serializeItems([...contactItems, { icon: '', title: '', value: '', description: '' }], rest),
-    );
+    const blank: ContactInfoItem = showLinkFields
+      ? { icon: '', title: '', value: '', description: '', href: '', action: '' }
+      : { icon: '', title: '', value: '', description: '' };
+    onChange(serializeItems([...contactItems, blank], rest));
   }
 
   function removeItem(index: number) {
@@ -240,6 +252,42 @@ export function ContactInfoEditor({
                 className="text-saat-ink min-h-16 rounded-lg border-[#CAD2DE] bg-white text-[11px] leading-relaxed"
               />
             </div>
+
+            {showLinkFields && (
+              <>
+                <div>
+                  <Label
+                    htmlFor={`contact-info-${index}-href`}
+                    className="mb-1 block text-[10px] font-bold text-[#44546F]"
+                  >
+                    Link
+                  </Label>
+                  <Input
+                    id={`contact-info-${index}-href`}
+                    value={item.href ?? ''}
+                    onChange={(event) => updateItem(index, 'href', event.target.value)}
+                    placeholder="e.g. tel:+85512345678, mailto:info@saatwater.com, or a maps URL"
+                    className="text-saat-ink h-9 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                  />
+                </div>
+
+                <div>
+                  <Label
+                    htmlFor={`contact-info-${index}-action`}
+                    className="mb-1 block text-[10px] font-bold text-[#44546F]"
+                  >
+                    Action Label
+                  </Label>
+                  <Input
+                    id={`contact-info-${index}-action`}
+                    value={item.action ?? ''}
+                    onChange={(event) => updateItem(index, 'action', event.target.value)}
+                    placeholder="e.g. Call Now"
+                    className="text-saat-ink h-9 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                  />
+                </div>
+              </>
+            )}
 
             <div className="sm:col-span-2">
               <button

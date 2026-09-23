@@ -1,5 +1,5 @@
 export const GUIDED_VENDING_LOCATOR_SECTION_KEYS: ReadonlySet<string> = new Set([
-  'VENDING_LOCATOR',
+  'home-water-vending-map',
 ]);
 
 export function isGuidedVendingLocatorSection(sectionKey: string): boolean {

@@ -171,66 +171,125 @@ describe('StructuredContentEditor', () => {
   });
 
   describe('project scoping: WATER guided editors must not leak from/into WASH', () => {
-    it('slug="water" never dispatches a WASH-specific guided editor even if sectionKey matches one', () => {
-      // A WASH admin picking "Benefits" gets the WASH-specific guided Cards
-      // editor labeled "+ Add Benefit" (see standard-card-sections.ts). A
-      // WATER admin who happens to have a section with the same sectionKey
-      // string must only ever get the generic sectionType === "Cards"
-      // guided editor (labeled "+ Add Card"), never the WASH-specific one.
+    it('slug="water" never dispatches a WASH-specific guided editor for a sectionKey WATER does not itself register', () => {
+      // "home-services" is a real WASH-only key (see wash-standard-card-
+      // sections.ts, itemLabel "Service") — WATER's own registry has no
+      // section using that string. A WATER admin who happened to have a
+      // section with this sectionKey must only ever get the generic
+      // sectionType === "Cards" guided editor (labeled "+ Add Card"), never
+      // WASH's "+ Add Service" editor.
+      renderEditorForProject('water', 'home-services', 'Cards', '', vi.fn());
+
+      expect(screen.queryByRole('button', { name: '+ Add Service' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '+ Add Card' })).toBeInTheDocument();
+    });
+
+    it('slug="water" + sectionKey "home-benefits" dispatches WATER\'s own guided editor (not a WASH leak — both projects independently register this key)', () => {
       renderEditorForProject('water', 'home-benefits', 'Cards', '', vi.fn());
 
-      expect(screen.queryByRole('button', { name: '+ Add Benefit' })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: '+ Add Card' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '+ Add Benefit' })).toBeInTheDocument();
     });
 
     it('slug="wash" never dispatches a WATER-specific guided editor even if sectionKey matches one', () => {
       // WATER's curated "Business Solutions" cards section uses itemLabel
       // "Solution" (see water-standard-card-sections.ts). A WASH section
       // that happened to share the sectionKey must not pick that up.
-      renderEditorForProject('wash', 'SOLUTIONS_BUSINESS', 'Cards', '', vi.fn());
+      renderEditorForProject('wash', 'solutions-business', 'Cards', '', vi.fn());
 
       expect(screen.queryByRole('button', { name: '+ Add Solution' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: '+ Add Card' })).toBeInTheDocument();
     });
 
     it("reuses the shared ContactInfoEditor for WATER's CONTACT_INFO section", () => {
-      renderEditorForProject('water', 'CONTACT_INFO', 'CONTACT', '', vi.fn());
+      renderEditorForProject('water', 'contact-info', 'CONTACT', '', vi.fn());
 
       expect(screen.getByRole('button', { name: '+ Add Contact Item' })).toBeInTheDocument();
     });
 
     it("reuses the shared ContactOfficeEditor for WATER's CONTACT_LOCATION section", () => {
-      renderEditorForProject('water', 'CONTACT_LOCATION', 'CONTACT', '', vi.fn());
+      renderEditorForProject('water', 'contact-location', 'CONTACT', '', vi.fn());
 
       expect(screen.getByRole('button', { name: '+ Add Office Detail' })).toBeInTheDocument();
     });
 
-    it("does not dispatch WASH's ContactInfoEditor for a WATER section, even with the same sectionType", () => {
-      renderEditorForProject('water', 'contact-info', 'CONTACT', '', vi.fn());
+    it("the same sectionKey string ('contact-info') renders genuinely different fields per project — proves isolation, not accidental sharing", () => {
+      // Both projects' own contact-info dispatch to the same ContactInfoEditor
+      // component, but only WATER's passes showLinkFields — if project
+      // scoping ever broke, WASH would start showing WATER-only fields (or
+      // vice versa) for the identical key string.
+      const oneItem = JSON.stringify({ items: [{ icon: '', title: '', value: '' }] });
+      const washRender = renderEditorForProject(
+        'wash',
+        'contact-info',
+        'Contact',
+        oneItem,
+        vi.fn(),
+      );
+      expect(screen.queryByLabelText('Link')).not.toBeInTheDocument();
+      washRender.unmount();
 
-      expect(screen.queryByRole('button', { name: '+ Add Contact Item' })).not.toBeInTheDocument();
+      renderEditorForProject('water', 'contact-info', 'CONTACT', oneItem, vi.fn());
+      expect(screen.getByLabelText('Link')).toBeInTheDocument();
     });
 
-    it('shows no Additional Content editor for WATER text-only sections (e.g. ABOUT_WHO_WE_ARE)', () => {
-      renderEditorForProject('water', 'ABOUT_WHO_WE_ARE', 'ABOUT', '', vi.fn());
+    it("about-hero dispatches each project's own independent StandardCardsEditor config for the same sectionKey string", () => {
+      // WASH's and WATER's about-hero configs happen to render the same
+      // "+ Add Highlight" UI, but they come from two entirely separate
+      // config maps (wash-standard-card-sections.ts vs
+      // water-standard-card-sections.ts) selected by project — not one
+      // shared lookup a leak could bleed through.
+      const washRender = renderEditorForProject('wash', 'about-hero', 'Hero', '', vi.fn());
+      expect(screen.getByRole('button', { name: '+ Add Highlight' })).toBeInTheDocument();
+      washRender.unmount();
+
+      renderEditorForProject('water', 'about-hero', 'HERO', '', vi.fn());
+      expect(screen.getByRole('button', { name: '+ Add Highlight' })).toBeInTheDocument();
+    });
+
+    it("does not dispatch any guided editor for a WASH-only Contact key ('contact-office') under project WATER, even with a matching sectionType", () => {
+      // contact-office is real for WASH but was never part of WATER's own
+      // 4-section Contact restructure (contact-hero/info/location/cta) — a
+      // WATER row can't be saved under it (registry validation blocks that),
+      // but if one somehow existed, this section's WATER-scoped guided sets
+      // must not pick it up just because WASH's do.
+      renderEditorForProject('water', 'contact-office', 'CONTACT', '', vi.fn());
+
+      expect(screen.queryByRole('button', { name: '+ Add Contact Item' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '+ Add Office Detail' })).not.toBeInTheDocument();
+    });
+
+    it('shows no Additional Content editor for WATER text-only sections (e.g. CONTACT_HERO)', () => {
+      renderEditorForProject('water', 'contact-hero', 'HERO', '', vi.fn());
 
       expect(screen.getByText(/doesn't use Additional Content/i)).toBeInTheDocument();
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     });
+
+    it('ABOUT_WHO_WE_ARE no longer gets the text-only treatment — it has its own guided editor', () => {
+      renderEditorForProject('water', 'about-who-we-are', 'ABOUT', '', vi.fn());
+
+      expect(screen.queryByText(/doesn't use Additional Content/i)).not.toBeInTheDocument();
+      expect(screen.getByText('Cards')).toBeInTheDocument();
+    });
   });
 
   describe('WATER About/Contact 9+4 restructure — every new/renamed sectionKey dispatches correctly', () => {
-    it('ABOUT_PURPOSE reuses the same AboutPreviewEditor as HOME_ABOUT_PREVIEW', () => {
-      renderEditorForProject('water', 'ABOUT_PURPOSE', 'CUSTOM', '', vi.fn());
+    it('ABOUT_PURPOSE dispatches StandardCardsEditor (3-card grid), not AboutPreviewEditor', () => {
+      renderEditorForProject('water', 'about-purpose', 'CUSTOM', '', vi.fn());
 
-      expect(screen.getByText('Checklist Items')).toBeInTheDocument();
+      expect(screen.queryByText('Checklist Items')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '+ Add Point' })).toBeInTheDocument();
     });
 
-    it('ABOUT_MISSION_VISION dispatches the new MissionVisionEditor with exactly 2 labeled fields', () => {
-      renderEditorForProject('water', 'ABOUT_MISSION_VISION', 'CUSTOM', '', vi.fn());
+    it('ABOUT_MISSION_VISION dispatches the new MissionVisionEditor with title/label/body fields per side', () => {
+      renderEditorForProject('water', 'about-mission-vision', 'CUSTOM', '', vi.fn());
 
-      expect(screen.getByLabelText('Mission')).toBeInTheDocument();
-      expect(screen.getByLabelText('Vision')).toBeInTheDocument();
+      expect(screen.getByLabelText('Mission Body')).toBeInTheDocument();
+      expect(screen.getByLabelText('Mission Title')).toBeInTheDocument();
+      expect(screen.getByLabelText('Mission Label')).toBeInTheDocument();
+      expect(screen.getByLabelText('Vision Body')).toBeInTheDocument();
+      expect(screen.getByLabelText('Vision Title')).toBeInTheDocument();
+      expect(screen.getByLabelText('Vision Label')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /add/i })).not.toBeInTheDocument();
     });
 
@@ -241,22 +300,22 @@ describe('StructuredContentEditor', () => {
     });
 
     it('ABOUT_CORE_VALUE dispatches StandardCardsEditor with the renamed "Value" itemLabel', () => {
-      renderEditorForProject('water', 'ABOUT_CORE_VALUE', 'CARDS', '', vi.fn());
+      renderEditorForProject('water', 'about-core-value', 'CARDS', '', vi.fn());
 
       expect(screen.getByRole('button', { name: '+ Add Value' })).toBeInTheDocument();
     });
 
     it('ABOUT_SOLUTION dispatches StandardCardsEditor with a "Solution" itemLabel', () => {
-      renderEditorForProject('water', 'ABOUT_SOLUTION', 'CARDS', '', vi.fn());
+      renderEditorForProject('water', 'about-solution', 'CARDS', '', vi.fn());
 
       expect(screen.getByRole('button', { name: '+ Add Solution' })).toBeInTheDocument();
     });
 
-    it('ABOUT_GALLERY dispatches the new GalleryEditor (bare ImageListEditor, no stats/button)', () => {
+    it('ABOUT_GALLERY dispatches the new GalleryEditor (unbounded repeatable list, no stats/secondary button)', () => {
       renderWithQueryClient(
         <StructuredContentEditor
           slug="water"
-          sectionKey="ABOUT_GALLERY"
+          sectionKey="about-gallery"
           sectionType="CUSTOM"
           value=""
           onChange={() => {}}
@@ -272,7 +331,7 @@ describe('StructuredContentEditor', () => {
       renderWithQueryClient(
         <StructuredContentEditor
           slug="water"
-          sectionKey="ABOUT_PARTNER"
+          sectionKey="about-partner"
           sectionType="CUSTOM"
           value=""
           onChange={() => {}}
@@ -284,14 +343,14 @@ describe('StructuredContentEditor', () => {
     });
 
     it('ABOUT_CTA reuses HomeCtaEditor', () => {
-      renderEditorForProject('water', 'ABOUT_CTA', 'CTA', '', vi.fn());
+      renderEditorForProject('water', 'about-cta', 'CTA', '', vi.fn());
 
       expect(screen.getByLabelText('Title Highlight')).toBeInTheDocument();
       expect(screen.getByText('Secondary Button')).toBeInTheDocument();
     });
 
     it('CONTACT_CTA reuses HomeCtaEditor (replacing the removed CONTACT_HELP)', () => {
-      renderEditorForProject('water', 'CONTACT_CTA', 'CTA', '', vi.fn());
+      renderEditorForProject('water', 'contact-cta', 'CTA', '', vi.fn());
 
       expect(screen.getByLabelText('Title Highlight')).toBeInTheDocument();
     });
@@ -303,7 +362,7 @@ describe('StructuredContentEditor', () => {
     });
 
     it('CONTACT_LOCATION (renamed from CONTACT_OFFICE) still dispatches ContactOfficeEditor', () => {
-      renderEditorForProject('water', 'CONTACT_LOCATION', 'CONTACT', '', vi.fn());
+      renderEditorForProject('water', 'contact-location', 'CONTACT', '', vi.fn());
 
       expect(screen.getByRole('button', { name: '+ Add Office Detail' })).toBeInTheDocument();
     });

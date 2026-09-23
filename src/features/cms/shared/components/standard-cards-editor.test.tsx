@@ -320,6 +320,100 @@ describe('StandardCardsEditor (via StructuredContentEditor + sectionKey)', () =>
     });
   });
 
+  describe('ABOUT_CORE_VALUE (Water, showLetterField) — letter is optional and scoped to this section', () => {
+    function renderWaterFor(sectionKey: string, value: string, onChange: (value: string) => void) {
+      return render(
+        <StructuredContentEditor
+          sectionType="Cards"
+          sectionKey={sectionKey}
+          slug="water"
+          value={value}
+          onChange={onChange}
+        />,
+      );
+    }
+
+    it('renders a Letter field for ABOUT_CORE_VALUE', () => {
+      renderWaterFor(
+        'about-core-value',
+        JSON.stringify({ items: [{ title: '', description: '' }] }),
+        vi.fn(),
+      );
+
+      expect(screen.getByLabelText('Letter')).toBeInTheDocument();
+    });
+
+    it('does not render a Letter field for ABOUT_SOLUTION (same editor, different section)', () => {
+      renderWaterFor(
+        'about-solution',
+        JSON.stringify({ items: [{ title: '', description: '' }] }),
+        vi.fn(),
+      );
+
+      expect(screen.queryByLabelText('Letter')).not.toBeInTheDocument();
+    });
+
+    it('does not render a Letter field for WASH home-benefits (same shared editor, other project)', () => {
+      renderFor(
+        'home-benefits',
+        JSON.stringify({ items: [{ title: '', description: '' }] }),
+        vi.fn(),
+      );
+
+      expect(screen.queryByLabelText('Letter')).not.toBeInTheDocument();
+    });
+
+    it('hydrates an existing letter value', () => {
+      renderWaterFor(
+        'about-core-value',
+        JSON.stringify({ items: [{ letter: 'S', title: 'Smart', description: 'Innovation' }] }),
+        vi.fn(),
+      );
+
+      expect(screen.getByDisplayValue('S')).toBeInTheDocument();
+    });
+
+    it('editing the letter updates only that field', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      renderWaterFor(
+        'about-core-value',
+        JSON.stringify({ items: [{ letter: '', title: 'X', description: 'Y' }] }),
+        onChange,
+      );
+
+      await user.type(screen.getByLabelText('Letter'), 'A');
+
+      const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
+      expect(JSON.parse(lastCall)).toEqual({
+        items: [{ title: 'X', description: 'Y', letter: 'A' }],
+      });
+    });
+
+    it('a new Core Value card starts with a blank letter key', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      renderWaterFor('about-core-value', JSON.stringify({ items: [] }), onChange);
+
+      await user.click(screen.getByRole('button', { name: '+ Add Value' }));
+
+      expect(onChange).toHaveBeenCalledWith(
+        JSON.stringify({ items: [{ title: '', description: '', letter: '' }] }, null, 2),
+      );
+    });
+
+    it('leaving letter unset does not add a letter key for other sections (Solution)', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      renderWaterFor('about-solution', JSON.stringify({ items: [] }), onChange);
+
+      await user.click(screen.getByRole('button', { name: '+ Add Solution' }));
+
+      const [[savedJson]] = onChange.mock.calls;
+      expect(JSON.parse(savedJson).items[0]).not.toHaveProperty('letter');
+    });
+  });
+
   it('does not use jsonKey "items" for home-about even though sectionType is Cards for both', () => {
     renderFor(
       'home-about',

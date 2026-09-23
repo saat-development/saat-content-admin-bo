@@ -12,7 +12,7 @@ function renderAboutPreview(
   return render(
     <StructuredContentEditor
       sectionType="CUSTOM"
-      sectionKey="HOME_ABOUT_PREVIEW"
+      sectionKey="home-about"
       slug={slug}
       value={value}
       onChange={onChange}
@@ -49,19 +49,19 @@ describe('AboutPreviewEditor (via StructuredContentEditor + WATER "HOME_ABOUT_PR
 
     await user.click(screen.getByRole('button', { name: '+ Add Checklist Item' }));
 
-    expect(onChange).toHaveBeenCalledWith(JSON.stringify({ checklistItems: [''] }, null, 2));
+    expect(onChange).toHaveBeenCalledWith(JSON.stringify({ highlights: [''] }, null, 2));
   });
 
   it('editing a checklist item value serializes it into contentJson', () => {
     const onChange = vi.fn();
-    renderAboutPreview(JSON.stringify({ checklistItems: [''] }), onChange);
+    renderAboutPreview(JSON.stringify({ highlights: [''] }), onChange);
 
     fireEvent.change(screen.getByLabelText(/checklist item 1/i), {
       target: { value: 'Reliable service' },
     });
 
     expect(onChange).toHaveBeenCalledWith(
-      JSON.stringify({ checklistItems: ['Reliable service'] }, null, 2),
+      JSON.stringify({ highlights: ['Reliable service'] }, null, 2),
     );
   });
 
@@ -69,7 +69,7 @@ describe('AboutPreviewEditor (via StructuredContentEditor + WATER "HOME_ABOUT_PR
     const user = userEvent.setup();
     const onChange = vi.fn();
     renderAboutPreview(
-      JSON.stringify({ checklistItems: ['Reliable service', 'Smart monitoring'] }),
+      JSON.stringify({ highlights: ['Reliable service', 'Smart monitoring'] }),
       onChange,
     );
 
@@ -77,14 +77,14 @@ describe('AboutPreviewEditor (via StructuredContentEditor + WATER "HOME_ABOUT_PR
     await user.click(firstRemove);
 
     expect(onChange).toHaveBeenCalledWith(
-      JSON.stringify({ checklistItems: ['Smart monitoring'] }, null, 2),
+      JSON.stringify({ highlights: ['Smart monitoring'] }, null, 2),
     );
   });
 
   it('hydrates three existing checklist items from stored contentJson', () => {
     renderAboutPreview(
       JSON.stringify({
-        checklistItems: ['Reliable service', 'Smart monitoring', 'Easy access'],
+        highlights: ['Reliable service', 'Smart monitoring', 'Easy access'],
       }),
       () => {},
     );
@@ -94,6 +94,25 @@ describe('AboutPreviewEditor (via StructuredContentEditor + WATER "HOME_ABOUT_PR
     expect(screen.getByDisplayValue('Easy access')).toBeInTheDocument();
   });
 
+  it('migrates legacy checklistItems into highlights on load, and stops persisting the old key on save (regression: previously silently deleted these values)', () => {
+    const onChange = vi.fn();
+    renderAboutPreview(
+      JSON.stringify({ checklistItems: ['Reliable service', 'Smart monitoring'] }),
+      onChange,
+    );
+
+    expect(screen.getByDisplayValue('Reliable service')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Smart monitoring')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByDisplayValue('Reliable service'), {
+      target: { value: 'Updated service' },
+    });
+
+    const lastCall = JSON.parse(onChange.mock.calls.at(-1)?.[0] as string);
+    expect(lastCall.highlights).toEqual(['Updated service', 'Smart monitoring']);
+    expect(lastCall.checklistItems).toBeUndefined();
+  });
+
   it('handles null-like/empty contentJson without crashing', () => {
     expect(() => renderAboutPreview('', () => {})).not.toThrow();
     expect(() => renderAboutPreview('   ', () => {})).not.toThrow();
@@ -101,28 +120,28 @@ describe('AboutPreviewEditor (via StructuredContentEditor + WATER "HOME_ABOUT_PR
     expect(() => renderAboutPreview('not json at all', () => {})).not.toThrow();
   });
 
-  it('handles contentJson with no checklistItems key by showing the empty state', () => {
+  it('handles contentJson with no highlights key by showing the empty state', () => {
     renderAboutPreview(JSON.stringify({ someOtherField: 'value' }), () => {});
 
     expect(screen.getByText(/no checklist items yet/i)).toBeInTheDocument();
   });
 
-  it('preserves unrelated legacy contentJson keys when editing checklistItems', async () => {
+  it('preserves unrelated legacy contentJson keys when editing highlights', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    renderAboutPreview(JSON.stringify({ checklistItems: ['A'], legacyField: 'keep me' }), onChange);
+    renderAboutPreview(JSON.stringify({ highlights: ['A'], legacyField: 'keep me' }), onChange);
 
     await user.click(screen.getByRole('button', { name: '+ Add Checklist Item' }));
 
     const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
     expect(JSON.parse(lastCall)).toEqual({
       legacyField: 'keep me',
-      checklistItems: ['A', ''],
+      highlights: ['A', ''],
     });
   });
 
   it('only renders the Checklist Items field — no title/description/button/media controls', () => {
-    renderAboutPreview(JSON.stringify({ checklistItems: ['Reliable service'] }), () => {});
+    renderAboutPreview(JSON.stringify({ highlights: ['Reliable service'] }), () => {});
 
     expect(screen.queryByLabelText(/^title$/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^subtitle$/i)).not.toBeInTheDocument();
@@ -141,7 +160,7 @@ describe('AboutPreviewEditor (via StructuredContentEditor + WATER "HOME_ABOUT_PR
 
     const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
     const parsed = JSON.parse(lastCall) as Record<string, unknown>;
-    expect(Object.keys(parsed)).toEqual(['checklistItems']);
+    expect(Object.keys(parsed)).toEqual(['highlights']);
   });
 
   it('does NOT dispatch the WATER About Preview editor for slug="wash", even with the same sectionKey', () => {
@@ -150,18 +169,19 @@ describe('AboutPreviewEditor (via StructuredContentEditor + WATER "HOME_ABOUT_PR
     expect(screen.queryByText('Checklist Items')).not.toBeInTheDocument();
   });
 
-  it("also dispatches for the About page's ABOUT_PURPOSE section (same checklist editor, reused)", () => {
+  it('does NOT dispatch for ABOUT_PURPOSE — that section moved to StandardCardsEditor (3-card grid, not a checklist)', () => {
     render(
       <StructuredContentEditor
         sectionType="CUSTOM"
-        sectionKey="ABOUT_PURPOSE"
+        sectionKey="about-purpose"
         slug="water"
         value=""
         onChange={() => {}}
       />,
     );
 
-    expect(screen.getByText('Checklist Items')).toBeInTheDocument();
+    expect(screen.queryByText('Checklist Items')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Add Point' })).toBeInTheDocument();
   });
 
   it('other WATER Home sections (e.g. HERO) still use the existing generic fallback, not this editor', () => {

@@ -13,7 +13,7 @@ function renderTestimonials(
   return render(
     <StructuredContentEditor
       sectionType="CUSTOM"
-      sectionKey="TESTIMONIALS"
+      sectionKey="home-testimonials"
       slug={slug}
       value={value}
       onChange={onChange}
@@ -76,7 +76,7 @@ describe('WATER Home TESTIMONIALS (via StructuredContentEditor)', () => {
   it('hydrates existing testimonials from stored contentJson', () => {
     renderTestimonials(
       JSON.stringify({
-        titleHighlight: 'Trusted By Many.',
+        title2: 'Trusted By Many.',
         testimonials: [{ message: 'Great service!', name: 'Sokha Chan', role: 'Shop Owner' }],
       }),
       () => {},
@@ -86,6 +86,25 @@ describe('WATER Home TESTIMONIALS (via StructuredContentEditor)', () => {
     expect(screen.getByDisplayValue('Great service!')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Sokha Chan')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Shop Owner')).toBeInTheDocument();
+  });
+
+  it('migrates legacy titleHighlight into title2 on load, and stops persisting the old key on save (regression: previously silently deleted the heading)', () => {
+    const onChange = vi.fn();
+    renderTestimonials(
+      JSON.stringify({
+        titleHighlight: 'Trusted By Many.',
+        testimonials: [{ message: '', name: '', role: '' }],
+      }),
+      onChange,
+    );
+
+    expect(screen.getByDisplayValue('Trusted By Many.')).toBeInTheDocument();
+
+    fireEvent.change(screen.getAllByLabelText('Message')[0], { target: { value: 'New message.' } });
+
+    const lastCall = JSON.parse(onChange.mock.calls.at(-1)?.[0] as string);
+    expect(lastCall.title2).toBe('Trusted By Many.');
+    expect(lastCall.titleHighlight).toBeUndefined();
   });
 
   it('editing a testimonial field serializes into contentJson', () => {
@@ -127,7 +146,7 @@ describe('WATER Home TESTIMONIALS (via StructuredContentEditor)', () => {
       <QueryClientProvider client={queryClient}>
         <StructuredContentEditor
           sectionType="CUSTOM"
-          sectionKey="PARTNERS_LOGOS"
+          sectionKey="home-partners"
           slug="water"
           value=""
           onChange={() => {}}

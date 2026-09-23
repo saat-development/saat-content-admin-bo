@@ -1,5 +1,5 @@
 export const GUIDED_WATER_MISSION_VISION_SECTION_KEYS: ReadonlySet<string> = new Set([
-  'ABOUT_MISSION_VISION',
+  'about-mission-vision',
 ]);
 
 export function isGuidedWaterMissionVisionSection(sectionKey: string): boolean {

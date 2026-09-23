@@ -18,7 +18,7 @@ export type Partner = {
 };
 
 export type PartnersFields = {
-  titleHighlight: string;
+  title2: string;
   supportedBy: Partner[];
   strategicPartners: Partner[];
   closingText: string;
@@ -49,20 +49,26 @@ function parseRoot(value: string): ParsedRoot {
   const trimmed = value.trim();
   if (!trimmed) {
     return {
-      fields: { titleHighlight: '', supportedBy: [], strategicPartners: [], closingText: '' },
+      fields: { title2: '', supportedBy: [], strategicPartners: [], closingText: '' },
       rest: {},
     };
   }
 
   try {
     const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    // Legacy content saved title2 under the old field name titleHighlight —
+    // fall back to it when title2 is absent, so a stored heading isn't
+    // silently blanked out the next time this section is saved.
+    const legacyTitleHighlight =
+      typeof parsed.titleHighlight === 'string' ? parsed.titleHighlight : '';
     const fields: PartnersFields = {
-      titleHighlight: typeof parsed.titleHighlight === 'string' ? parsed.titleHighlight : '',
+      title2: typeof parsed.title2 === 'string' ? parsed.title2 : legacyTitleHighlight,
       supportedBy: toPartnerArray(parsed.supportedBy),
       strategicPartners: toPartnerArray(parsed.strategicPartners),
       closingText: typeof parsed.closingText === 'string' ? parsed.closingText : '',
     };
     const rest = { ...parsed };
+    delete rest.title2;
     delete rest.titleHighlight;
     delete rest.supportedBy;
     delete rest.strategicPartners;
@@ -70,7 +76,7 @@ function parseRoot(value: string): ParsedRoot {
     return { fields, rest };
   } catch {
     return {
-      fields: { titleHighlight: '', supportedBy: [], strategicPartners: [], closingText: '' },
+      fields: { title2: '', supportedBy: [], strategicPartners: [], closingText: '' },
       rest: {},
     };
   }
@@ -78,7 +84,7 @@ function parseRoot(value: string): ParsedRoot {
 
 function isEmptyFields(fields: PartnersFields): boolean {
   return (
-    fields.titleHighlight.trim() === '' &&
+    fields.title2.trim() === '' &&
     fields.supportedBy.length === 0 &&
     fields.strategicPartners.length === 0 &&
     fields.closingText.trim() === ''
@@ -275,8 +281,8 @@ export function PartnersEditor({
         </Label>
         <Input
           id="partners-title-highlight"
-          value={fields.titleHighlight}
-          onChange={(event) => update({ titleHighlight: event.target.value })}
+          value={fields.title2}
+          onChange={(event) => update({ title2: event.target.value })}
           placeholder="e.g. Our Partners."
           className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
         />

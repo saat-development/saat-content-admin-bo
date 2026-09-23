@@ -3,7 +3,7 @@
 import { StringListEditor } from '../../shared/components/string-list-editor';
 
 export type AboutPreviewFields = {
-  checklistItems: string[];
+  highlights: string[];
 };
 
 type ParsedRoot = {
@@ -20,24 +20,30 @@ function toStringArray(value: unknown): string[] {
 function parseRoot(value: string): ParsedRoot {
   const trimmed = value.trim();
   if (!trimmed) {
-    return { fields: { checklistItems: [] }, rest: {} };
+    return { fields: { highlights: [] }, rest: {} };
   }
 
   try {
     const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    // Legacy content saved this field under its old name, checklistItems —
+    // fall back to it when highlights is absent, so stored items aren't
+    // silently blanked out the next time this section is saved.
     const fields: AboutPreviewFields = {
-      checklistItems: toStringArray(parsed.checklistItems),
+      highlights: Array.isArray(parsed.highlights)
+        ? toStringArray(parsed.highlights)
+        : toStringArray(parsed.checklistItems),
     };
     const rest = { ...parsed };
+    delete rest.highlights;
     delete rest.checklistItems;
     return { fields, rest };
   } catch {
-    return { fields: { checklistItems: [] }, rest: {} };
+    return { fields: { highlights: [] }, rest: {} };
   }
 }
 
 function isEmptyFields(fields: AboutPreviewFields): boolean {
-  return fields.checklistItems.length === 0;
+  return fields.highlights.length === 0;
 }
 
 function serialize(fields: AboutPreviewFields, rest: Record<string, unknown>): string {
@@ -46,7 +52,7 @@ function serialize(fields: AboutPreviewFields, rest: Record<string, unknown>): s
 }
 
 export function hasBlankAboutPreviewChecklistItems(value: string): boolean {
-  return parseRoot(value).fields.checklistItems.some((item) => item.trim() === '');
+  return parseRoot(value).fields.highlights.some((item) => item.trim() === '');
 }
 
 export function AboutPreviewEditor({
@@ -71,8 +77,8 @@ export function AboutPreviewEditor({
         <StringListEditor
           idPrefix="about-preview-checklist-item"
           itemLabel="Checklist Item"
-          items={fields.checklistItems}
-          onChange={(checklistItems) => update({ checklistItems })}
+          items={fields.highlights}
+          onChange={(highlights) => update({ highlights })}
           placeholder="e.g. Reliable service"
         />
       </div>

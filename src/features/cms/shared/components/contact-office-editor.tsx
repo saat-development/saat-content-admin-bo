@@ -24,6 +24,10 @@ export type OfficeDetailItem = {
 export type ContactOfficeFields = {
   details: OfficeDetailItem[];
   mapQuery: string;
+  /** The "Get Directions" link target — distinct from `mapQuery` (which only builds the embedded map's src). Water-only; blank/unused for other consumers. */
+  directionsUrl?: string;
+  addressLine1?: string;
+  addressLine2?: string;
 };
 
 type ParsedRoot = {
@@ -58,9 +62,17 @@ function isGuidedShape(value: string): boolean {
   }
 }
 
+const EMPTY_FIELDS: ContactOfficeFields = {
+  details: [],
+  mapQuery: '',
+  directionsUrl: '',
+  addressLine1: '',
+  addressLine2: '',
+};
+
 function parseRoot(value: string): ParsedRoot {
   const trimmed = value.trim();
-  if (!trimmed) return { fields: { details: [], mapQuery: '' }, rest: {} };
+  if (!trimmed) return { fields: { ...EMPTY_FIELDS }, rest: {} };
 
   try {
     const parsed = JSON.parse(trimmed) as Record<string, unknown>;
@@ -72,23 +84,47 @@ function parseRoot(value: string): ParsedRoot {
           lines: toStringArray(item.lines),
         }))
       : [];
-    const mapQuery = typeof parsed.mapQuery === 'string' ? parsed.mapQuery : '';
+    const fields: ContactOfficeFields = {
+      details,
+      mapQuery: typeof parsed.mapQuery === 'string' ? parsed.mapQuery : '',
+      directionsUrl: typeof parsed.directionsUrl === 'string' ? parsed.directionsUrl : '',
+      addressLine1: typeof parsed.addressLine1 === 'string' ? parsed.addressLine1 : '',
+      addressLine2: typeof parsed.addressLine2 === 'string' ? parsed.addressLine2 : '',
+    };
     const rest = { ...parsed };
-    delete rest.details;
-    delete rest.mapQuery;
-    return { fields: { details, mapQuery }, rest };
+    for (const key of ['details', 'mapQuery', 'directionsUrl', 'addressLine1', 'addressLine2']) {
+      delete rest[key];
+    }
+    return { fields, rest };
   } catch {
-    return { fields: { details: [], mapQuery: '' }, rest: {} };
+    return { fields: { ...EMPTY_FIELDS }, rest: {} };
   }
 }
 
 function isEmptyFields(fields: ContactOfficeFields): boolean {
-  return fields.details.length === 0 && fields.mapQuery.trim() === '';
+  return (
+    fields.details.length === 0 &&
+    fields.mapQuery.trim() === '' &&
+    !fields.directionsUrl?.trim() &&
+    !fields.addressLine1?.trim() &&
+    !fields.addressLine2?.trim()
+  );
 }
 
 function serialize(fields: ContactOfficeFields, rest: Record<string, unknown>): string {
   if (isEmptyFields(fields) && Object.keys(rest).length === 0) return '';
-  return JSON.stringify({ ...rest, ...fields }, null, 2);
+
+  const output: Record<string, unknown> = {
+    ...rest,
+    details: fields.details,
+    mapQuery: fields.mapQuery,
+  };
+
+  if (fields.directionsUrl?.trim()) output.directionsUrl = fields.directionsUrl;
+  if (fields.addressLine1?.trim()) output.addressLine1 = fields.addressLine1;
+  if (fields.addressLine2?.trim()) output.addressLine2 = fields.addressLine2;
+
+  return JSON.stringify(output, null, 2);
 }
 
 export function countInvalidOfficeDetails(value: string): number {
@@ -100,11 +136,20 @@ export function countInvalidOfficeDetails(value: string): number {
   ).length;
 }
 
+export function isContactOfficeAddressAndDirectionsIncomplete(value: string): boolean {
+  const { fields } = parseRoot(value);
+  return (
+    !fields.directionsUrl?.trim() || !fields.addressLine1?.trim() || !fields.addressLine2?.trim()
+  );
+}
+
 export function ContactOfficeEditor({
+  showAddressAndDirectionsFields = false,
   value,
   onChange,
   error,
 }: {
+  showAddressAndDirectionsFields?: boolean;
   value: string;
   onChange: (value: string) => void;
   error?: string;
@@ -257,6 +302,44 @@ export function ContactOfficeEditor({
         </div>
       </div>
 
+      {showAddressAndDirectionsFields && (
+        <div>
+          <h4 className="text-saat-ink mb-2 text-[11px] font-bold">Address</h4>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div>
+              <Label
+                htmlFor="contact-office-address-line-1"
+                className="mb-1.5 block text-[10px] font-bold text-[#44546F]"
+              >
+                Address Line 1
+              </Label>
+              <Input
+                id="contact-office-address-line-1"
+                value={fields.addressLine1 ?? ''}
+                onChange={(event) => update({ addressLine1: event.target.value })}
+                placeholder="e.g. SAAT R&D Center, Kork Klang"
+                className="text-saat-ink h-9 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+              />
+            </div>
+            <div>
+              <Label
+                htmlFor="contact-office-address-line-2"
+                className="mb-1.5 block text-[10px] font-bold text-[#44546F]"
+              >
+                Address Line 2
+              </Label>
+              <Input
+                id="contact-office-address-line-2"
+                value={fields.addressLine2 ?? ''}
+                onChange={(event) => update({ addressLine2: event.target.value })}
+                placeholder="e.g. Sen Sok, Phnom Penh, Cambodia"
+                className="text-saat-ink h-9 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       <div>
         <h4 className="text-saat-ink mb-2 text-[11px] font-bold">Map</h4>
         <Label
@@ -272,6 +355,31 @@ export function ContactOfficeEditor({
           placeholder="e.g. SAAT Wash Phnom Penh"
           className="text-saat-ink h-9 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
         />
+        <span className="mt-1 block text-[10px] leading-snug text-[#8A96A8]">
+          Used to build the embedded map. This is a search query, not a URL.
+        </span>
+
+        {showAddressAndDirectionsFields && (
+          <div className="mt-3">
+            <Label
+              htmlFor="contact-office-directions-url"
+              className="mb-1.5 block text-[10px] font-bold text-[#44546F]"
+            >
+              Get Directions URL
+            </Label>
+            <Input
+              id="contact-office-directions-url"
+              value={fields.directionsUrl ?? ''}
+              onChange={(event) => update({ directionsUrl: event.target.value })}
+              placeholder="e.g. https://maps.app.goo.gl/..."
+              className="text-saat-ink h-9 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+            />
+            <span className="mt-1 block text-[10px] leading-snug text-[#8A96A8]">
+              The &quot;Get Directions&quot; button&apos;s link — a separate destination from the
+              embedded map above.
+            </span>
+          </div>
+        )}
       </div>
 
       {error && <p className="mt-1 text-[10px] font-medium text-red-600">{error}</p>}

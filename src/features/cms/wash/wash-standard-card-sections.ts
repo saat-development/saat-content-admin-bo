@@ -4,6 +4,8 @@ export type StandardCardSectionConfig = {
   itemLabel: string;
   jsonKey?: StandardCardsJsonKey;
   minItems?: number;
+  /** Not used by any WASH section today — kept for type parity with WaterStandardCardSectionConfig, which both feed the same StandardCardsEditor. */
+  showLetterField?: boolean;
 };
 
 export const STANDARD_CARD_SECTIONS: Record<string, StandardCardSectionConfig> = {

@@ -1,7 +1,7 @@
 export const GUIDED_HOME_CTA_SECTION_KEYS: ReadonlySet<string> = new Set([
-  'HOME_CTA',
-  'ABOUT_CTA',
-  'CONTACT_CTA',
+  'home-cta',
+  'about-cta',
+  'contact-cta',
 ]);
 
 export function isGuidedHomeCtaSection(sectionKey: string): boolean {

@@ -34,7 +34,7 @@ function renderHero(
     <QueryClientProvider client={queryClient}>
       <StructuredContentEditor
         sectionType="HERO"
-        sectionKey="HERO"
+        sectionKey="home-hero"
         slug={slug}
         value={value}
         onChange={onChange}
@@ -55,12 +55,6 @@ describe('WATER Home HERO (via StructuredContentEditor)', () => {
     expect(screen.getByText('Hero Images')).toBeInTheDocument();
     expect(screen.getByText('Stats')).toBeInTheDocument();
     expect(screen.getByText('Secondary Button')).toBeInTheDocument();
-  });
-
-  it('does NOT dispatch for WASH HERO, even with the same sectionKey', () => {
-    renderHero('', () => {}, 'wash');
-
-    expect(screen.queryByText('Hero Images')).not.toBeInTheDocument();
   });
 
   it('is isolated from WASH home-hero: WASH still uses its own Hero editor', () => {
