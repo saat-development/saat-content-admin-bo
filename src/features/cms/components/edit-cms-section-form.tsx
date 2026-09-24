@@ -143,6 +143,22 @@ function isTranslationEmpty(t: z.infer<typeof editTranslationSchema>): boolean {
   );
 }
 
+type SelectedMedia = {
+  id: string;
+  publicUrl: string;
+  originalFilename: string;
+  altText?: string | null;
+} | null;
+
+function mediaThumbSrc(media: SelectedMedia): string | null {
+  const rawUrl = media?.publicUrl?.trim();
+  if (!rawUrl) return null;
+  if (/^https?:\/\//i.test(rawUrl)) return rawUrl;
+
+  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
+  return `${baseUrl}${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`;
+}
+
 const baseEditFormSchema = z.object({
   page: z.string().trim().min(1, 'Page is required'),
   sectionType: z.string().trim().min(1, 'Section type is required'),
@@ -508,22 +524,6 @@ function FieldError({ message }: { message?: string }) {
 
 function HelpText({ children }: { children: React.ReactNode }) {
   return <span className="mt-1 block text-[10px] leading-snug text-[#8A96A8]">{children}</span>;
-}
-
-type SelectedMedia = {
-  id: string;
-  publicUrl: string;
-  originalFilename: string;
-  altText?: string | null;
-} | null;
-
-function mediaThumbSrc(media: SelectedMedia): string | null {
-  const rawUrl = media?.publicUrl?.trim();
-  if (!rawUrl) return null;
-  if (/^https?:\/\//i.test(rawUrl)) return rawUrl;
-
-  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
-  return `${baseUrl}${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`;
 }
 
 function StatusPill({ status }: { status: CmsSectionStatus }) {
@@ -1063,179 +1063,196 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
             </div>
 
             <div className="p-5">
-              <Tabs defaultValue="EN">
+              <Tabs defaultValue="content">
                 <TabsList
                   variant="line"
                   className="border-saat-border mb-4 w-1 justify-start gap-1 border-b"
                 >
-                  <TabsTrigger value="EN">
-                    English{' '}
-                    <span className="text-saat-muted ml-1 rounded bg-[#EDF2F7] px-1.5 py-0.5 text-[9px]">
-                      EN
-                    </span>
-                  </TabsTrigger>
-                  <TabsTrigger value="KM">
-                    Khmer{' '}
-                    <span className="text-saat-muted ml-1 rounded bg-[#EDF2F7] px-1.5 py-0.5 text-[9px]">
-                      KM
-                    </span>
-                  </TabsTrigger>
+                  <TabsTrigger value="content">Content</TabsTrigger>
                 </TabsList>
 
-                {(['EN', 'KM'] as LanguageCode[]).map((lang) => (
-                  <TabsContent key={lang} value={lang}>
-                    <div className="grid grid-cols-1 gap-4">
-                      <div className="sm:col-span-2">
-                        <Label
-                          htmlFor={`title-${lang}`}
-                          className="mb-1.5 text-[11px] font-bold text-[#44546F]"
-                        >
-                          Title
-                        </Label>
-                        <Input
-                          id={`title-${lang}`}
-                          {...register(`translations.${lang}.title`)}
-                          placeholder="Enter section title"
-                          className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
-                        />
-                        <FieldError message={errors.translations?.[lang]?.title?.message} />
-                      </div>
+                <TabsContent value="content">
+                  <Tabs defaultValue="EN">
+                    <TabsList
+                      variant="line"
+                      className="border-saat-border mb-4 w-1 justify-start gap-1 border-b"
+                    >
+                      <TabsTrigger value="EN">
+                        English{' '}
+                        <span className="text-saat-muted ml-1 rounded bg-[#EDF2F7] px-1.5 py-0.5 text-[9px]">
+                          EN
+                        </span>
+                      </TabsTrigger>
+                      <TabsTrigger value="KM">
+                        Khmer{' '}
+                        <span className="text-saat-muted ml-1 rounded bg-[#EDF2F7] px-1.5 py-0.5 text-[9px]">
+                          KM
+                        </span>
+                      </TabsTrigger>
+                    </TabsList>
 
-                      <div className="sm:col-span-2">
-                        <Label
-                          htmlFor={`subtitle-${lang}`}
-                          className="mb-1.5 text-[11px] font-bold text-[#44546F]"
-                        >
-                          Subtitle
-                        </Label>
-                        <Input
-                          id={`subtitle-${lang}`}
-                          {...register(`translations.${lang}.subtitle`)}
-                          placeholder="Enter optional subtitle"
-                          className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
-                        />
-                        <FieldError message={errors.translations?.[lang]?.subtitle?.message} />
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <Label
-                          htmlFor={`description-${lang}`}
-                          className="mb-1.5 text-[11px] font-bold text-[#44546F]"
-                        >
-                          Description
-                        </Label>
-                        <Textarea
-                          id={`description-${lang}`}
-                          {...register(`translations.${lang}.description`)}
-                          placeholder="Enter section description"
-                          className="text-saat-ink min-h-24 rounded-lg border-[#CAD2DE] bg-white text-[11px] leading-relaxed"
-                        />
-                        <FieldError message={errors.translations?.[lang]?.description?.message} />
-                      </div>
-                    </div>
-
-                    <div className="my-4 h-px bg-[#EDF0F4]" />
-
-                    <h3 className="text-saat-ink mb-3 text-xs font-bold">Call to Action</h3>
-
-                    {isCtaSection && (
-                      <p className="text-saat-muted mb-2 text-[10px] font-bold tracking-wide uppercase">
-                        Primary Button
-                      </p>
-                    )}
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div>
-                        <Label
-                          htmlFor={`button-text-${lang}`}
-                          className="mb-1.5 text-[11px] font-bold text-[#44546F]"
-                        >
-                          Button Text
-                        </Label>
-                        <Input
-                          id={`button-text-${lang}`}
-                          {...register(`translations.${lang}.buttonText`)}
-                          placeholder="Example: Learn more"
-                          className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
-                        />
-                        <FieldError message={errors.translations?.[lang]?.buttonText?.message} />
-                      </div>
-
-                      <div>
-                        <Label
-                          htmlFor={`button-url-${lang}`}
-                          className="mb-1.5 text-[11px] font-bold text-[#44546F]"
-                        >
-                          Button URL
-                        </Label>
-                        <Controller
-                          control={control}
-                          name={`translations.${lang}.buttonUrl`}
-                          render={({ field }) => (
-                            <ButtonLinkField
-                              id={`button-url-${lang}`}
-                              slug={slug}
-                              value={field.value}
-                              onChange={field.onChange}
-                              error={errors.translations?.[lang]?.buttonUrl?.message}
+                    {(['EN', 'KM'] as LanguageCode[]).map((lang) => (
+                      <TabsContent key={lang} value={lang}>
+                        <div className="grid grid-cols-1 gap-4">
+                          <div className="sm:col-span-2">
+                            <Label
+                              htmlFor={`title-${lang}`}
+                              className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                            >
+                              Title
+                            </Label>
+                            <Input
+                              id={`title-${lang}`}
+                              {...register(`translations.${lang}.title`)}
+                              placeholder="Enter section title"
+                              className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
                             />
-                          )}
-                        />
-                      </div>
-                    </div>
+                            <FieldError message={errors.translations?.[lang]?.title?.message} />
+                          </div>
 
-                    {isCtaSection ? (
-                      <>
-                        <div className="my-4 h-px bg-[#EDF0F4]" />
-
-                        <p className="text-saat-muted mb-2 text-[10px] font-bold tracking-wide uppercase">
-                          Secondary Button
-                        </p>
-
-                        <Controller
-                          control={control}
-                          name={`translations.${lang}.contentJson`}
-                          render={({ field }) => (
-                            <StructuredContentEditor
-                              sectionType={sectionType}
-                              sectionKey={sectionKey}
-                              slug={slug}
-                              value={field.value}
-                              onChange={field.onChange}
-                              error={errors.translations?.[lang]?.contentJson?.message}
+                          <div className="sm:col-span-2">
+                            <Label
+                              htmlFor={`subtitle-${lang}`}
+                              className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                            >
+                              Subtitle
+                            </Label>
+                            <Input
+                              id={`subtitle-${lang}`}
+                              {...register(`translations.${lang}.subtitle`)}
+                              placeholder="Enter optional subtitle"
+                              className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
                             />
-                          )}
-                        />
-                      </>
-                    ) : (
-                      <>
-                        <div className="my-4 h-px bg-[#EDF0F4]" />
+                            <FieldError message={errors.translations?.[lang]?.subtitle?.message} />
+                          </div>
 
-                        <h3 className="text-saat-ink mb-3 text-xs font-bold">Structured Content</h3>
-
-                        <div>
-                          <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
-                            Additional Content
-                          </Label>
-                          <Controller
-                            control={control}
-                            name={`translations.${lang}.contentJson`}
-                            render={({ field }) => (
-                              <StructuredContentEditor
-                                sectionType={sectionType}
-                                sectionKey={sectionKey}
-                                slug={slug}
-                                value={field.value}
-                                onChange={field.onChange}
-                                error={errors.translations?.[lang]?.contentJson?.message}
-                              />
-                            )}
-                          />
+                          <div className="sm:col-span-2">
+                            <Label
+                              htmlFor={`description-${lang}`}
+                              className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                            >
+                              Description
+                            </Label>
+                            <Textarea
+                              id={`description-${lang}`}
+                              {...register(`translations.${lang}.description`)}
+                              placeholder="Enter section description"
+                              className="text-saat-ink min-h-24 rounded-lg border-[#CAD2DE] bg-white text-[11px] leading-relaxed"
+                            />
+                            <FieldError
+                              message={errors.translations?.[lang]?.description?.message}
+                            />
+                          </div>
                         </div>
-                      </>
-                    )}
-                  </TabsContent>
-                ))}
+
+                        <div className="my-4 h-px bg-[#EDF0F4]" />
+
+                        <h3 className="text-saat-ink mb-3 text-xs font-bold">Call to Action</h3>
+
+                        {isCtaSection && (
+                          <p className="text-saat-muted mb-2 text-[10px] font-bold tracking-wide uppercase">
+                            Primary Button
+                          </p>
+                        )}
+
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                          <div>
+                            <Label
+                              htmlFor={`button-text-${lang}`}
+                              className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                            >
+                              Button Text
+                            </Label>
+                            <Input
+                              id={`button-text-${lang}`}
+                              {...register(`translations.${lang}.buttonText`)}
+                              placeholder="Example: Learn more"
+                              className="text-saat-ink h-10 rounded-lg border-[#CAD2DE] bg-white text-[11px]"
+                            />
+                            <FieldError
+                              message={errors.translations?.[lang]?.buttonText?.message}
+                            />
+                          </div>
+
+                          <div>
+                            <Label
+                              htmlFor={`button-url-${lang}`}
+                              className="mb-1.5 text-[11px] font-bold text-[#44546F]"
+                            >
+                              Button URL
+                            </Label>
+                            <Controller
+                              control={control}
+                              name={`translations.${lang}.buttonUrl`}
+                              render={({ field }) => (
+                                <ButtonLinkField
+                                  id={`button-url-${lang}`}
+                                  slug={slug}
+                                  value={field.value}
+                                  onChange={field.onChange}
+                                  error={errors.translations?.[lang]?.buttonUrl?.message}
+                                />
+                              )}
+                            />
+                          </div>
+                        </div>
+
+                        {isCtaSection ? (
+                          <>
+                            <div className="my-4 h-px bg-[#EDF0F4]" />
+
+                            <p className="text-saat-muted mb-2 text-[10px] font-bold tracking-wide uppercase">
+                              Secondary Button
+                            </p>
+
+                            <Controller
+                              control={control}
+                              name={`translations.${lang}.contentJson`}
+                              render={({ field }) => (
+                                <StructuredContentEditor
+                                  sectionType={sectionType}
+                                  sectionKey={sectionKey}
+                                  slug={slug}
+                                  value={field.value}
+                                  onChange={field.onChange}
+                                  error={errors.translations?.[lang]?.contentJson?.message}
+                                />
+                              )}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <div className="my-4 h-px bg-[#EDF0F4]" />
+
+                            <h3 className="text-saat-ink mb-3 text-xs font-bold">
+                              Structured Content
+                            </h3>
+
+                            <div>
+                              <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                                Additional Content
+                              </Label>
+                              <Controller
+                                control={control}
+                                name={`translations.${lang}.contentJson`}
+                                render={({ field }) => (
+                                  <StructuredContentEditor
+                                    sectionType={sectionType}
+                                    sectionKey={sectionKey}
+                                    slug={slug}
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    error={errors.translations?.[lang]?.contentJson?.message}
+                                  />
+                                )}
+                              />
+                            </div>
+                          </>
+                        )}
+                      </TabsContent>
+                    ))}
+                  </Tabs>
+                </TabsContent>
               </Tabs>
             </div>
           </article>

@@ -66,14 +66,14 @@ const baseSection: CmsSectionDetail = {
   ],
 };
 
-function renderForm(slug: 'wash' | 'water' = 'wash') {
+function renderForm(slug: 'wash' | 'water' = 'wash', sectionId = 'section-1') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <EditCmsSectionForm slug={slug} sectionId="section-1" />
+      <EditCmsSectionForm slug={slug} sectionId={sectionId} />
     </QueryClientProvider>,
   );
 }

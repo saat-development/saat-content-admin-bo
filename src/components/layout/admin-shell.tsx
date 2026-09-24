@@ -3,6 +3,7 @@
 import {
   BarChart3,
   ChevronDown,
+  FileText,
   History,
   Images,
   LayoutDashboard,
@@ -170,6 +171,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           href: `/admin/${slug}/settings/site`,
           label: 'Site Settings',
           icon: Settings,
+          match: 'prefix' as const,
+        },
+        {
+          href: `/admin/${slug}/settings/seo`,
+          label: 'Page SEO',
+          icon: FileText,
           match: 'prefix' as const,
         },
         {
@@ -354,6 +361,7 @@ const SEARCHABLE_PAGES = [
   { label: 'CMS Sections', path: 'cms' },
   { label: 'Media Library', path: 'media' },
   { label: 'Site Settings', path: 'settings/site' },
+  { label: 'Page SEO', path: 'settings/seo' },
   { label: 'SaatMenu Settings', path: 'settings/saatmenu' },
   { label: 'Analytics', path: 'analytics' },
   { label: 'Integration Status', path: 'integration-status' },
