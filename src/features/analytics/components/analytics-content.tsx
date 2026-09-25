@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { PROJECTS } from '@/lib/projects';
 
 import { useProjectAnalytics } from '../hooks/use-analytics';
+import { useRealtimeAnalytics } from '../hooks/use-realtime-analytics';
 import { StatCard, KpiStatCard } from './stat-card';
 import { TrafficChart } from './traffic-chart';
 import { TopPages } from './top-pages';
@@ -36,6 +37,43 @@ const DATE_RANGE_OPTIONS: { value: AnalyticsDateRange; label: string }[] = [
   { value: '90d', label: 'Last 90 days' },
 ];
 
+const REALTIME_STATUS_META: Record<
+  'connecting' | 'connected' | 'disconnected',
+  { label: string; pill: string; dot: string }
+> = {
+  connecting: {
+    label: 'Connecting…',
+    pill: 'bg-gray-100 text-gray-500',
+    dot: 'bg-gray-400',
+  },
+  connected: {
+    label: 'Live',
+    pill: 'bg-[#EAF8F1] text-[#16865C]',
+    dot: 'bg-[#23A36D]',
+  },
+  disconnected: {
+    label: 'Offline',
+    pill: 'bg-[#FFF0EE] text-[#C9372C]',
+    dot: 'bg-[#C9372C]',
+  },
+};
+
+function RealtimeStatusBadge({ status }: { status: 'connecting' | 'connected' | 'disconnected' }) {
+  const meta = REALTIME_STATUS_META[status];
+
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[9px] font-bold',
+        meta.pill,
+      )}
+    >
+      <span className={cn('size-1.5 rounded-full', meta.dot)} />
+      {meta.label}
+    </span>
+  );
+}
+
 export function AnalyticsContent({ slug }: { slug: 'water' | 'wash' }) {
   const project = PROJECTS[slug];
   const projectCode = project.code as 'WATER' | 'WASH';
@@ -51,6 +89,7 @@ export function AnalyticsContent({ slug }: { slug: 'water' | 'wash' }) {
   } = useProjectAnalytics(projectCode);
 
   const { data, isLoading, isError, refetch, isFetching } = dashboard;
+  const { status: realtimeStatus } = useRealtimeAnalytics(projectCode);
 
   const handleExport = (format: 'csv' | 'json' = 'csv') => {
     exportReport(format);
@@ -134,6 +173,7 @@ export function AnalyticsContent({ slug }: { slug: 'water' | 'wash' }) {
               <span className="size-[7px] rounded-full" style={{ background: project.accent }} />
               {project.label}
             </span>
+            <RealtimeStatusBadge status={realtimeStatus} />
           </div>
           <p className="text-saat-muted mt-1.5 text-xs">
             Basic website engagement overview for the {project.label} public site.
