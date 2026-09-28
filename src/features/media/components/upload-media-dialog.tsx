@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { ImagePlus, Loader2, UploadCloud, X } from 'lucide-react';
 import Image from 'next/image';
 import axios from 'axios';
+import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -158,6 +159,7 @@ export function UploadMediaDialog({
       resetForm();
       onUploaded();
       onClose();
+      toast.success('Media uploaded successfully.');
     } catch (error) {
       if (requestId !== requestIdRef.current) {
         return;

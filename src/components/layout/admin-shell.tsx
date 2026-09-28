@@ -3,6 +3,7 @@
 import {
   BarChart3,
   ChevronDown,
+  Clock,
   FileText,
   History,
   Images,
@@ -13,11 +14,12 @@ import {
   Search,
   Settings,
   Wifi,
+  X,
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useSyncExternalStore, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useMemo, useSyncExternalStore, useRef, useState } from 'react';
 
 import { useAvatarUrl } from '@/features/profile/hooks/use-avatar-url';
 import { useProfile } from '@/features/profile/hooks/use-profile';
@@ -28,6 +30,11 @@ import {
 } from '@/lib/auth/token-storage';
 import { PROJECTS, type ProjectSlug, resolveProjectSlug } from '@/lib/projects';
 import { cn } from '@/lib/utils';
+import {
+  addRecentSearch,
+  getRecentSearches,
+  removeRecentSearch,
+} from '@/lib/search/recent-searches';
 
 const LAST_PROJECT_KEY = 'saat_last_project';
 
@@ -93,6 +100,7 @@ function AvatarBadge({
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const email = useSyncExternalStore(subscribeToAuthStorage, readEmail, () => 'admin@saat.com');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { data: profile } = useProfile();
@@ -201,17 +209,135 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   ];
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => getRecentSearches());
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchListRef = useRef<HTMLUListElement>(null);
 
+  const trimmedSearchQuery = searchQuery.trim();
+  const showRecentSearches = trimmedSearchQuery === '' && recentSearches.length > 0;
+
+  const filteredSearchPages = useMemo(
+    () =>
+      trimmedSearchQuery === ''
+        ? []
+        : SEARCHABLE_PAGES.filter((page) =>
+            page.label.toLowerCase().includes(trimmedSearchQuery.toLowerCase()),
+          ),
+    [trimmedSearchQuery],
+  );
+
+  const searchResultItems: SearchResultItem[] = showRecentSearches
+    ? recentSearches.map((entry) => ({ type: 'recent', query: entry }))
+    : filteredSearchPages.map((page) => ({ type: 'page', ...page }));
+
+  const activeSearchIndex =
+    searchResultItems.length === 0 ? -1 : Math.min(highlightedIndex, searchResultItems.length - 1);
+
+  // Ctrl+K focuses the one real search input — focusing it is itself what
+  // opens the dropdown (via the input's own onFocus), rather than toggling a
+  // separate dialog with its own input.
   useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
+    function handleGlobalKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
-        setSearchOpen((prev) => !prev);
+        searchInputRef.current?.focus();
       }
     }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, []);
+
+  function closeSearch(): void {
+    setSearchOpen(false);
+    setSearchQuery('');
+    searchInputRef.current?.blur();
+  }
+
+  function activateSearchPage(page: { label: string; path: string }): void {
+    // Only a query that actually led to picking a result is worth
+    // remembering — never recorded on every keystroke, and never for a
+    // query with zero matches (that state can't reach this function at all,
+    // since a page can only be activated if it was a visible result).
+    setRecentSearches(addRecentSearch(trimmedSearchQuery));
+    router.push(`/admin/${slug}/${page.path}`);
+    closeSearch();
+  }
+
+  function activateRecentSearch(recentQuery: string): void {
+    setSearchQuery(recentQuery);
+    // Highlight the top suggestion of the newly-populated list, the same as
+    // a fresh keystroke would — reset directly in this handler (and the
+    // input's onChange below) rather than via an effect watching the query,
+    // so it can't trigger a cascading extra render.
+    setHighlightedIndex(0);
+    searchInputRef.current?.focus();
+  }
+
+  function activateSearchItem(item: SearchResultItem): void {
+    if (item.type === 'page') {
+      activateSearchPage(item);
+    } else {
+      activateRecentSearch(item.query);
+    }
+  }
+
+  function handleRemoveRecentSearch(recentQuery: string): void {
+    setRecentSearches(removeRecentSearch(recentQuery));
+  }
+
+  function handleSearchKeyDown(e: React.KeyboardEvent) {
+    if (e.key === 'Escape') {
+      closeSearch();
+      return;
+    }
+
+    if (!searchOpen) return;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (searchResultItems.length === 0) return;
+
+      const current = activeSearchIndex === -1 ? 0 : activeSearchIndex;
+      const nextIndex =
+        e.key === 'ArrowDown'
+          ? (current + 1) % searchResultItems.length
+          : (current - 1 + searchResultItems.length) % searchResultItems.length;
+
+      setHighlightedIndex(nextIndex);
+
+      // Moves real DOM focus along with the highlight, matching the focus
+      // movement an anchor-based implementation would give for free — done
+      // here (on the key press itself) rather than in an effect keyed on
+      // the highlighted index, since that would also fire while typing
+      // resets the highlight back to 0 and would yank focus out of the
+      // input on every keystroke.
+      const node =
+        searchListRef.current?.querySelectorAll<HTMLElement>('[data-result-item]')[nextIndex];
+      node?.focus();
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      // Only intercept Enter when it originated on the search input or a
+      // result item itself — other focusable controls in the panel (like a
+      // recent search's "Remove" button) must keep their own native
+      // Enter-activates-click behavior instead of this handler hijacking it
+      // to activate whatever is highlighted.
+      const target = e.target as HTMLElement;
+      if (target !== searchInputRef.current && !target.hasAttribute('data-result-item')) return;
+
+      // No submit step — Enter simply activates whatever is currently
+      // highlighted (defaulting to the first suggestion), the same as
+      // clicking it. Preventing default here also suppresses the focused
+      // result button's own native Enter-activates-click behavior, so a
+      // single Enter press can't double-activate.
+      e.preventDefault();
+      const item = activeSearchIndex === -1 ? undefined : searchResultItems[activeSearchIndex];
+      if (item) activateSearchItem(item);
+    }
+  }
 
   return (
     <div className="bg-saat-bg flex h-screen overflow-hidden">
@@ -320,17 +446,115 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <Menu className="size-5" />
           </button>
 
-          <button
-            type="button"
-            className="border-saat-border hidden h-9 w-[390px] items-center rounded-lg border bg-[#F9FAFB] px-3 text-xs text-[#7C8798] md:flex"
-            onClick={() => setSearchOpen(true)}
-          >
-            <Search className="mr-2 size-4" />
-            Search SAAT Admin...
-            <span className="border-saat-border text-saat-muted ml-auto rounded border bg-white px-1.5 py-0.5 text-[10px]">
-              Ctrl K
-            </span>
-          </button>
+          <div className="relative" data-testid="search-container" onKeyDown={handleSearchKeyDown}>
+            <div className="border-saat-border relative z-50 flex h-9 w-[150px] items-center rounded-lg border bg-[#F9FAFB] px-3 text-xs text-[#7C8798] sm:w-[390px]">
+              <Search className="mr-2 size-4 shrink-0" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Search SAAT Admin..."
+                value={searchQuery}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setHighlightedIndex(0);
+                  setSearchOpen(true);
+                }}
+                className="text-saat-ink placeholder:text-saat-muted flex-1 bg-transparent outline-none"
+              />
+              <kbd className="border-saat-border text-saat-muted ml-auto hidden rounded border bg-white px-1.5 py-0.5 text-[10px] sm:inline-block">
+                {searchOpen ? 'Esc' : 'Ctrl K'}
+              </kbd>
+            </div>
+
+            {searchOpen && (
+              <>
+                {/* Full-viewport but invisible — only here so a click
+                    anywhere outside the panel closes it, not to dim the
+                    page. The panel itself is anchored under the search box,
+                    not centered on this. */}
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={closeSearch}
+                  aria-hidden="true"
+                  data-testid="search-backdrop"
+                />
+
+                <div
+                  data-testid="search-results-panel"
+                  className="border-saat-border absolute top-full left-0 z-50 mt-2 w-[calc(100vw-3.5rem)] max-w-[390px] overflow-hidden rounded-2xl border bg-white shadow-2xl"
+                >
+                  <div className="max-h-80 overflow-y-auto p-2">
+                    {searchResultItems.length === 0 ? (
+                      <p className="text-saat-muted px-3 py-8 text-center text-xs">
+                        No pages found.
+                      </p>
+                    ) : (
+                      <ul ref={searchListRef}>
+                        {searchResultItems.map((item, index) => {
+                          const highlighted = index === activeSearchIndex;
+
+                          if (item.type === 'recent') {
+                            return (
+                              <li key={`recent-${item.query}`} className="group relative">
+                                <button
+                                  type="button"
+                                  data-result-item
+                                  onClick={() => activateSearchItem(item)}
+                                  onMouseEnter={() => setHighlightedIndex(index)}
+                                  onFocus={() => setHighlightedIndex(index)}
+                                  className={cn(
+                                    'flex w-full items-center gap-3 rounded-lg py-2.5 pr-9 pl-3 text-left text-sm transition-colors',
+                                    highlighted ? 'bg-slate-100' : 'hover:bg-slate-50',
+                                  )}
+                                >
+                                  <Clock className="text-saat-muted size-4 shrink-0" />
+                                  <span className="text-saat-ink flex-1 truncate">
+                                    {item.query}
+                                  </span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRemoveRecentSearch(item.query);
+                                  }}
+                                  aria-label={`Remove "${item.query}" from recent searches`}
+                                  className="text-saat-muted hover:text-saat-ink absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-slate-200"
+                                >
+                                  <X className="size-3.5" />
+                                </button>
+                              </li>
+                            );
+                          }
+
+                          return (
+                            <li key={item.path}>
+                              <button
+                                type="button"
+                                data-result-item
+                                onClick={() => activateSearchItem(item)}
+                                onMouseEnter={() => setHighlightedIndex(index)}
+                                onFocus={() => setHighlightedIndex(index)}
+                                className={cn(
+                                  'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors',
+                                  highlighted ? 'bg-slate-100' : 'hover:bg-slate-50',
+                                )}
+                              >
+                                <Search className="text-saat-muted size-4 shrink-0" />
+                                <span className="text-saat-ink flex-1 truncate">{item.label}</span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
 
           <div className="flex-1" />
 
@@ -350,13 +574,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
         <main className="min-h-0 flex-1 overflow-y-auto p-[27px_28px_36px]">{children}</main>
       </div>
-
-      {searchOpen && <SearchDialog slug={slug} onClose={() => setSearchOpen(false)} />}
     </div>
   );
 }
 
-const SEARCHABLE_PAGES = [
+const SEARCHABLE_PAGES: { label: string; path: string }[] = [
   { label: 'Dashboard', path: 'dashboard' },
   { label: 'CMS Sections', path: 'cms' },
   { label: 'Media Library', path: 'media' },
@@ -367,111 +589,5 @@ const SEARCHABLE_PAGES = [
   { label: 'Integration Status', path: 'integration-status' },
 ];
 
-function SearchDialog({ slug, onClose }: { slug: string; onClose: () => void }) {
-  const [query, setQuery] = useState('');
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-
-  const filtered = SEARCHABLE_PAGES.filter((page) =>
-    page.label.toLowerCase().includes(query.toLowerCase()),
-  );
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    dialog.showModal();
-    inputRef.current?.focus();
-
-    return () => {
-      dialog.close();
-    };
-  }, []);
-
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === 'Escape') {
-      onClose();
-      return;
-    }
-
-    if (e.key === 'Tab') {
-      const focusable = dialogRef.current?.querySelectorAll(
-        'input, a[href], button:not([disabled])',
-      );
-      if (!focusable || focusable.length === 0) return;
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        (last as HTMLElement).focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        (first as HTMLElement).focus();
-      }
-    }
-
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const links = listRef.current?.querySelectorAll('a');
-      if (!links || links.length === 0) return;
-
-      const currentIndex = Array.from(links).findIndex((el) => el === document.activeElement);
-
-      let nextIndex: number;
-      if (e.key === 'ArrowDown') {
-        nextIndex = currentIndex < links.length - 1 ? currentIndex + 1 : 0;
-      } else {
-        nextIndex = currentIndex > 0 ? currentIndex - 1 : links.length - 1;
-      }
-
-      (links[nextIndex] as HTMLElement).focus();
-    }
-  }
-
-  return (
-    <dialog
-      ref={dialogRef}
-      onClose={onClose}
-      className="border-saat-border fixed top-[15vh] m-0 w-full max-w-lg rounded-xl border bg-transparent p-0 shadow-2xl backdrop:bg-black/40"
-    >
-      <div className="rounded-xl bg-white" onKeyDown={handleKeyDown}>
-        <div className="border-saat-border flex items-center gap-3 border-b px-4 py-3">
-          <Search className="text-saat-muted size-4 shrink-0" />
-          <input
-            ref={inputRef}
-            type="text"
-            placeholder="Search pages..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="text-saat-ink placeholder:text-saat-muted flex-1 bg-transparent text-sm outline-none"
-          />
-          <kbd className="border-saat-border text-saat-muted rounded border bg-[#F9FAFB] px-1.5 py-0.5 text-[10px]">
-            Esc
-          </kbd>
-        </div>
-
-        <ul ref={listRef} className="max-h-64 overflow-y-auto p-2">
-          {filtered.length === 0 ? (
-            <li className="text-saat-muted px-3 py-6 text-center text-xs">No pages found.</li>
-          ) : (
-            filtered.map((page, i) => (
-              <li key={page.path}>
-                <Link
-                  href={`/admin/${slug}/${page.path}`}
-                  onClick={onClose}
-                  tabIndex={i === 0 ? 0 : -1}
-                  className="text-saat-ink flex items-center rounded-lg px-3 py-2 text-sm transition-colors hover:bg-slate-100 focus:bg-slate-100 focus:outline-none"
-                >
-                  {page.label}
-                </Link>
-              </li>
-            ))
-          )}
-        </ul>
-      </div>
-    </dialog>
-  );
-}
+type SearchResultItem =
+  { type: 'recent'; query: string } | { type: 'page'; label: string; path: string };
