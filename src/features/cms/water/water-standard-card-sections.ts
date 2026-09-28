@@ -10,7 +10,6 @@ export type WaterStandardCardSectionConfig = {
 export const WATER_STANDARD_CARD_SECTIONS: Record<string, WaterStandardCardSectionConfig> = {
   'home-benefits': { itemLabel: 'Benefit' },
 
-  'about-hero': { itemLabel: 'Highlight' },
   'about-core-value': { itemLabel: 'Value', showLetterField: true },
   'about-solution': { itemLabel: 'Solution' },
   'about-purpose': { itemLabel: 'Point' },

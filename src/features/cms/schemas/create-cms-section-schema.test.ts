@@ -273,7 +273,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
     });
   });
 
-  describe('WaterHeroEditor (HERO) — images, fixed 3 stats, and secondary button', () => {
+  describe('WaterHeroEditor (HERO) — images, freely-lengthed stats, and secondary button', () => {
     it('rejects a blank image entry mixed with a real one', () => {
       const result = waterSchema.safeParse(
         values({
@@ -282,11 +282,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
           sectionKey: 'home-hero',
           contentJson: JSON.stringify({
             images: ['', '/hero.png'],
-            stats: [
-              { title: 'Smart', description: 'Technology' },
-              { title: 'Clean', description: 'Water' },
-              { title: 'Sustainable', description: 'Future' },
-            ],
+            stats: [{ title: 'Smart', description: 'Technology' }],
           }),
         }),
       );
@@ -294,7 +290,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
       expect(contentJsonError(result)).toBe('Remove blank hero images, or fill them in.');
     });
 
-    it('rejects an incomplete (not-all-3-filled) stat strip', () => {
+    it('rejects an incomplete stat (only one of title/description filled)', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'Home',
@@ -302,7 +298,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
           sectionKey: 'home-hero',
           contentJson: JSON.stringify({
             images: ['/hero.png'],
-            stats: [{ title: 'Smart', description: 'Technology' }],
+            stats: [{ title: 'Smart', description: '' }],
           }),
         }),
       );
@@ -318,11 +314,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
           sectionKey: 'home-hero',
           contentJson: JSON.stringify({
             images: ['/hero.png'],
-            stats: [
-              { title: 'Smart', description: 'Technology' },
-              { title: 'Clean', description: 'Water' },
-              { title: 'Sustainable', description: 'Future' },
-            ],
+            stats: [{ title: 'Smart', description: 'Technology' }],
             secondaryButtonText: 'Learn More',
             secondaryButtonUrl: '',
           }),
@@ -334,7 +326,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
       );
     });
 
-    it('accepts a fully-complete hero (images, all 3 stats, complete secondary button)', () => {
+    it('accepts a fully-complete hero (image, complete stats, complete secondary button)', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'Home',
@@ -363,11 +355,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
           sectionKey: 'home-hero',
           contentJson: JSON.stringify({
             images: ['/hero.png'],
-            stats: [
-              { title: 'Smart', description: 'Technology' },
-              { title: 'Clean', description: 'Water' },
-              { title: 'Sustainable', description: 'Future' },
-            ],
+            stats: [{ title: 'Smart', description: 'Technology' }],
           }),
         }),
       );
@@ -375,7 +363,109 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
     });
   });
 
-  describe('HOW_IT_WORKS — each of the fixed 3 steps needs a title and description', () => {
+  // Stats have no minimum or maximum count for any WATER Hero section
+  // (home-hero, about-hero, contact-hero, solutions-hero all share this
+  // rule) — only completeness of whichever rows exist is enforced.
+  describe('WaterHeroEditor stats — no fixed count, 0/1/2/4+ items all valid as long as each is complete', () => {
+    it('accepts zero stats', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Contact',
+          sectionType: 'HERO',
+          sectionKey: 'contact-hero',
+          contentJson: JSON.stringify({ images: ['/contact-hero.png'], stats: [] }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('accepts exactly one complete stat', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Contact',
+          sectionType: 'HERO',
+          sectionKey: 'contact-hero',
+          contentJson: JSON.stringify({
+            images: ['/contact-hero.png'],
+            stats: [{ title: 'Support', description: '24/7' }],
+          }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('accepts exactly two complete stats', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Solutions',
+          sectionType: 'HERO',
+          sectionKey: 'solutions-hero',
+          contentJson: JSON.stringify({
+            images: ['/solutions-hero.png'],
+            stats: [
+              { title: 'Filters', description: 'Installed' },
+              { title: 'Coverage', description: 'Nationwide' },
+            ],
+          }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it("accepts four complete stats (more than home-hero's old fixed 3)", () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Solutions',
+          sectionType: 'HERO',
+          sectionKey: 'solutions-hero',
+          contentJson: JSON.stringify({
+            images: ['/solutions-hero.png'],
+            stats: [
+              { title: 'Filters', description: 'Installed' },
+              { title: 'Coverage', description: 'Nationwide' },
+              { title: 'Response', description: 'Fast' },
+              { title: 'Support', description: '24/7' },
+            ],
+          }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('rejects a partially-filled stat regardless of sectionKey (contact-hero)', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Contact',
+          sectionType: 'HERO',
+          sectionKey: 'contact-hero',
+          contentJson: JSON.stringify({
+            images: ['/contact-hero.png'],
+            stats: [{ title: 'Support', description: '' }],
+          }),
+        }),
+      );
+      expect(result.success).toBe(false);
+      expect(contentJsonError(result)).toBe('Each stat needs a title and description.');
+    });
+
+    it('rejects a partially-filled stat regardless of sectionKey (solutions-hero)', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Solutions',
+          sectionType: 'HERO',
+          sectionKey: 'solutions-hero',
+          contentJson: JSON.stringify({
+            images: ['/solutions-hero.png'],
+            stats: [{ title: '', description: 'Installed' }],
+          }),
+        }),
+      );
+      expect(result.success).toBe(false);
+      expect(contentJsonError(result)).toBe('Each stat needs a title and description.');
+    });
+  });
+
+  describe('HOW_IT_WORKS — no fixed step count, 0/1/2/4+ items all valid as long as each is complete', () => {
     it('rejects an incomplete step', () => {
       const result = waterSchema.safeParse(
         values({
@@ -391,7 +481,7 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
       expect(contentJsonError(result)).toBe('Each step needs a title and description.');
     });
 
-    it('accepts all 3 steps fully filled', () => {
+    it('accepts 3 fully-filled steps', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'Home',
@@ -402,6 +492,68 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
               { title: 'Choose Your Solution', description: 'Pick a plan.' },
               { title: 'Book Installation', description: 'Within 48 hours.' },
               { title: 'Enjoy Clean Water', description: 'Immediately.' },
+            ],
+          }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('accepts zero steps', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Home',
+          sectionType: 'FEATURES',
+          sectionKey: 'home-how-it-works',
+          contentJson: JSON.stringify({ items: [] }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('accepts a single fully-filled step', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Home',
+          sectionType: 'FEATURES',
+          sectionKey: 'home-how-it-works',
+          contentJson: JSON.stringify({
+            items: [{ title: 'Choose Your Solution', description: 'Pick a plan.' }],
+          }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('accepts two fully-filled steps', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Home',
+          sectionType: 'FEATURES',
+          sectionKey: 'home-how-it-works',
+          contentJson: JSON.stringify({
+            items: [
+              { title: 'Choose Your Solution', description: 'Pick a plan.' },
+              { title: 'Book Installation', description: 'Within 48 hours.' },
+            ],
+          }),
+        }),
+      );
+      expect(result.success).toBe(true);
+    });
+
+    it('accepts four fully-filled steps (more than the old fixed 3)', () => {
+      const result = waterSchema.safeParse(
+        values({
+          page: 'Home',
+          sectionType: 'FEATURES',
+          sectionKey: 'home-how-it-works',
+          contentJson: JSON.stringify({
+            items: [
+              { title: 'Choose Your Solution', description: 'Pick a plan.' },
+              { title: 'Book Installation', description: 'Within 48 hours.' },
+              { title: 'Enjoy Clean Water', description: 'Immediately.' },
+              { title: 'Refer a Friend', description: 'Get a discount.' },
             ],
           }),
         }),
@@ -545,12 +697,20 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
       expect(buttonUrlError(result)).toBe('Button needs both text and a URL, or leave both blank.');
     });
 
+    // contact-hero is a guided WaterHeroEditor section, but unlike
+    // home-hero its stats are fully optional (see the
+    // "contact-hero/solutions-hero — stats are optional" describe block
+    // below), so a minimal image-only payload is enough to isolate the
+    // primary-button assertion here.
+    const minimalContactHeroContentJson = JSON.stringify({ images: ['/contact-hero.png'] });
+
     it('accepts the primary Button Text/URL pair when both are filled', () => {
       const result = waterSchema.safeParse(
         values({
           page: 'Contact',
           sectionType: 'HERO',
           sectionKey: 'contact-hero',
+          contentJson: minimalContactHeroContentJson,
           buttonText: 'Chat With Us',
           buttonUrl: '/contact',
         }),
@@ -560,7 +720,12 @@ describe('createCmsSectionSchema — WATER guided schema (fixes: incomplete guid
 
     it('accepts leaving the primary button entirely blank', () => {
       const result = waterSchema.safeParse(
-        values({ page: 'Contact', sectionType: 'HERO', sectionKey: 'contact-hero' }),
+        values({
+          page: 'Contact',
+          sectionType: 'HERO',
+          sectionKey: 'contact-hero',
+          contentJson: minimalContactHeroContentJson,
+        }),
       );
       expect(result.success).toBe(true);
     });

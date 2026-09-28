@@ -78,13 +78,60 @@ describe('WATER Home HERO (via StructuredContentEditor)', () => {
     expect(screen.getByText('Trust Items')).toBeInTheDocument();
   });
 
-  it('always renders exactly 3 fixed stat slots with no Add/Remove Stat controls', () => {
+  it('renders zero stat rows and a "no stats yet" hint when contentJson has none', () => {
     renderHero('', () => {});
 
+    expect(screen.queryByText('Stat 1')).not.toBeInTheDocument();
+    expect(screen.getByText(/No stats yet/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Add Stat' })).toBeInTheDocument();
+  });
+
+  it('"+ Add Stat" appends a blank stat row', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderHero(JSON.stringify({ stats: [] }), onChange);
+
+    await user.click(screen.getByRole('button', { name: '+ Add Stat' }));
+
+    const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
+    expect(JSON.parse(lastCall).stats).toEqual([{ title: '', description: '' }]);
+  });
+
+  it('"Remove Stat" removes only that row', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderHero(
+      JSON.stringify({
+        stats: [
+          { title: 'Keep', description: 'This one' },
+          { title: 'Drop', description: 'This one' },
+        ],
+      }),
+      onChange,
+    );
+
+    await user.click(screen.getAllByRole('button', { name: 'Remove Stat' })[1]);
+
+    const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
+    expect(JSON.parse(lastCall).stats).toEqual([{ title: 'Keep', description: 'This one' }]);
+  });
+
+  it('renders any number of stat rows — 1, 2, or 4+ — not just 3', () => {
+    renderHero(
+      JSON.stringify({
+        stats: [
+          { title: 'A', description: '1' },
+          { title: 'B', description: '2' },
+          { title: 'C', description: '3' },
+          { title: 'D', description: '4' },
+        ],
+      }),
+      () => {},
+    );
+
     expect(screen.getByText('Stat 1')).toBeInTheDocument();
-    expect(screen.getByText('Stat 2')).toBeInTheDocument();
-    expect(screen.getByText('Stat 3')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /add stat/i })).not.toBeInTheDocument();
+    expect(screen.getByText('Stat 4')).toBeInTheDocument();
+    expect(screen.queryByText('Stat 5')).not.toBeInTheDocument();
   });
 
   it('allows freely adding/removing hero images', async () => {
@@ -134,6 +181,44 @@ describe('WATER Home HERO (via StructuredContentEditor)', () => {
     expect(() => renderHero('', () => {})).not.toThrow();
     expect(() => renderHero('{}', () => {})).not.toThrow();
     expect(() => renderHero('not json', () => {})).not.toThrow();
+  });
+
+  it('shows the same optional, no-fixed-count Stats copy for every WATER Hero section', () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const optionalCopy =
+      /Optional, and not limited to any fixed count — add as many as apply\. Each stat needs both a title and description to be complete\./;
+
+    const homeRender = render(
+      <QueryClientProvider client={queryClient}>
+        <StructuredContentEditor
+          sectionType="HERO"
+          sectionKey="home-hero"
+          slug="water"
+          value=""
+          onChange={() => {}}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText(optionalCopy)).toBeInTheDocument();
+    homeRender.unmount();
+
+    for (const sectionKey of ['about-hero', 'contact-hero', 'solutions-hero']) {
+      const sectionRender = render(
+        <QueryClientProvider client={queryClient}>
+          <StructuredContentEditor
+            sectionType="HERO"
+            sectionKey={sectionKey}
+            slug="water"
+            value=""
+            onChange={() => {}}
+          />
+        </QueryClientProvider>,
+      );
+      expect(screen.getByText(optionalCopy)).toBeInTheDocument();
+      sectionRender.unmount();
+    }
   });
 
   it('other WATER sections (BENEFITS) remain unaffected', () => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -19,8 +20,6 @@ type ParsedRoot = {
   rest: Record<string, unknown>;
 };
 
-const STEP_COUNT = 3;
-
 function toStep(value: unknown): HowItWorksItem {
   if (typeof value !== 'object' || value === null) {
     return { title: '', description: '' };
@@ -32,20 +31,15 @@ function toStep(value: unknown): HowItWorksItem {
   };
 }
 
-/** Always returns exactly STEP_COUNT items, padding or truncating as needed. */
-function toFixedSteps(value: unknown): HowItWorksItem[] {
-  const source = Array.isArray(value) ? value.map(toStep) : [];
-  const items = source.slice(0, STEP_COUNT);
-  while (items.length < STEP_COUNT) {
-    items.push({ title: '', description: '' });
-  }
-  return items;
+/** A freely-lengthed list — no minimum or maximum step count. */
+function toSteps(value: unknown): HowItWorksItem[] {
+  return Array.isArray(value) ? value.map(toStep) : [];
 }
 
 function parseRoot(value: string): ParsedRoot {
   const trimmed = value.trim();
   if (!trimmed) {
-    return { fields: { titleHighlight: '', items: toFixedSteps([]) }, rest: {} };
+    return { fields: { titleHighlight: '', items: [] }, rest: {} };
   }
 
   try {
@@ -55,7 +49,7 @@ function parseRoot(value: string): ParsedRoot {
     // blanked out the next time this section is saved.
     const fields: HowItWorksFields = {
       titleHighlight: typeof parsed.titleHighlight === 'string' ? parsed.titleHighlight : '',
-      items: toFixedSteps(Array.isArray(parsed.items) ? parsed.items : parsed.steps),
+      items: toSteps(Array.isArray(parsed.items) ? parsed.items : parsed.steps),
     };
     const rest = { ...parsed };
     delete rest.titleHighlight;
@@ -63,15 +57,12 @@ function parseRoot(value: string): ParsedRoot {
     delete rest.steps;
     return { fields, rest };
   } catch {
-    return { fields: { titleHighlight: '', items: toFixedSteps([]) }, rest: {} };
+    return { fields: { titleHighlight: '', items: [] }, rest: {} };
   }
 }
 
 function isEmptyFields(fields: HowItWorksFields): boolean {
-  return (
-    fields.titleHighlight.trim() === '' &&
-    fields.items.every((step) => step.title.trim() === '' && step.description.trim() === '')
-  );
+  return fields.titleHighlight.trim() === '' && fields.items.length === 0;
 }
 
 function serialize(fields: HowItWorksFields, rest: Record<string, unknown>): string {
@@ -79,6 +70,11 @@ function serialize(fields: HowItWorksFields, rest: Record<string, unknown>): str
   return JSON.stringify({ ...rest, ...fields }, null, 2);
 }
 
+/**
+ * Steps are a freely-lengthed, optional list — no minimum or maximum count.
+ * A saved section can have zero steps; the only rule is that any step row
+ * that does exist needs both a title and a description.
+ */
 export function hasIncompleteHowItWorksItems(value: string): boolean {
   return parseRoot(value).fields.items.some(
     (step) => !step.title.trim() || !step.description.trim(),
@@ -112,6 +108,14 @@ export function HowItWorksEditor({
     });
   }
 
+  function addStep() {
+    update({ items: [...fields.items, { title: '', description: '' }] });
+  }
+
+  function removeStep(index: number) {
+    update({ items: fields.items.filter((_, i) => i !== index) });
+  }
+
   return (
     <div className="space-y-5">
       <div>
@@ -136,6 +140,13 @@ export function HowItWorksEditor({
       <div>
         <h4 className="text-saat-ink mb-2 text-[11px] font-bold">Steps</h4>
         <div className="space-y-2.5">
+          {fields.items.length === 0 && (
+            <p className="text-saat-muted text-[10px] leading-snug">
+              No steps yet. Add at least one to show structured content for this section on the
+              public site.
+            </p>
+          )}
+
           {fields.items.map((step, index) => (
             <div
               key={index}
@@ -174,11 +185,32 @@ export function HowItWorksEditor({
                   className="text-saat-ink min-h-16 rounded-lg border-[#CAD2DE] bg-white text-[11px] leading-relaxed"
                 />
               </div>
+
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={() => removeStep(index)}
+                  className="text-[10px] font-bold text-[#C9372C] underline underline-offset-2"
+                >
+                  Remove Step
+                </button>
+              </div>
             </div>
           ))}
         </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          onClick={addStep}
+          className="mt-2.5 h-8 border-[#CBD3DE] bg-white text-[10px] font-bold text-[#344054]"
+        >
+          + Add Step
+        </Button>
+
         <span className="mt-1.5 block text-[10px] leading-snug text-[#8A96A8]">
-          Always exactly 3 items — the public site&apos;s step icons are fixed to these 3 positions.
+          Not limited to any fixed count — add as many as apply. Each step needs both a title and
+          description to be complete.
         </span>
       </div>
 

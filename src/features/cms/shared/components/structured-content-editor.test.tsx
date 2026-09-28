@@ -232,18 +232,31 @@ describe('StructuredContentEditor', () => {
       expect(screen.getByLabelText('Link')).toBeInTheDocument();
     });
 
-    it("about-hero dispatches each project's own independent StandardCardsEditor config for the same sectionKey string", () => {
-      // WASH's and WATER's about-hero configs happen to render the same
-      // "+ Add Highlight" UI, but they come from two entirely separate
-      // config maps (wash-standard-card-sections.ts vs
-      // water-standard-card-sections.ts) selected by project — not one
-      // shared lookup a leak could bleed through.
+    it('about-hero dispatches independently per project: WASH keeps StandardCardsEditor, WATER now gets WaterHeroEditor', () => {
+      // WASH's about-hero is still a Cards-shaped section (its own
+      // wash-standard-card-sections.ts config), but WATER's about-hero is
+      // now a real Hero section (GUIDED_WATER_HERO_SECTION_KEYS) — removed
+      // from water-standard-card-sections.ts — so the two projects diverge
+      // for the same sectionKey string rather than one shared lookup
+      // deciding for both.
       const washRender = renderEditorForProject('wash', 'about-hero', 'Hero', '', vi.fn());
       expect(screen.getByRole('button', { name: '+ Add Highlight' })).toBeInTheDocument();
       washRender.unmount();
 
-      renderEditorForProject('water', 'about-hero', 'HERO', '', vi.fn());
-      expect(screen.getByRole('button', { name: '+ Add Highlight' })).toBeInTheDocument();
+      // WaterHeroEditor's image list uses a MediaPickerDialog, which queries
+      // via react-query — needs a QueryClientProvider, unlike the other
+      // guided editors above.
+      renderWithQueryClient(
+        <StructuredContentEditor
+          slug="water"
+          sectionKey="about-hero"
+          sectionType="HERO"
+          value=""
+          onChange={() => {}}
+        />,
+      );
+      expect(screen.queryByRole('button', { name: '+ Add Highlight' })).not.toBeInTheDocument();
+      expect(screen.getByText('Hero Images')).toBeInTheDocument();
     });
 
     it("does not dispatch any guided editor for a WASH-only Contact key ('contact-office') under project WATER, even with a matching sectionType", () => {
@@ -258,11 +271,31 @@ describe('StructuredContentEditor', () => {
       expect(screen.queryByRole('button', { name: '+ Add Office Detail' })).not.toBeInTheDocument();
     });
 
-    it('shows no Additional Content editor for WATER text-only sections (e.g. CONTACT_HERO)', () => {
-      renderEditorForProject('water', 'contact-hero', 'HERO', '', vi.fn());
+    it('dispatches WaterHeroEditor for contact-hero and solutions-hero, not the Additional Content placeholder', () => {
+      const contactRender = renderWithQueryClient(
+        <StructuredContentEditor
+          slug="water"
+          sectionKey="contact-hero"
+          sectionType="HERO"
+          value=""
+          onChange={() => {}}
+        />,
+      );
+      expect(screen.queryByText(/doesn't use Additional Content/i)).not.toBeInTheDocument();
+      expect(screen.getByText('Hero Images')).toBeInTheDocument();
+      contactRender.unmount();
 
-      expect(screen.getByText(/doesn't use Additional Content/i)).toBeInTheDocument();
-      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      renderWithQueryClient(
+        <StructuredContentEditor
+          slug="water"
+          sectionKey="solutions-hero"
+          sectionType="HERO"
+          value=""
+          onChange={() => {}}
+        />,
+      );
+      expect(screen.queryByText(/doesn't use Additional Content/i)).not.toBeInTheDocument();
+      expect(screen.getByText('Hero Images')).toBeInTheDocument();
     });
 
     it('ABOUT_WHO_WE_ARE no longer gets the text-only treatment — it has its own guided editor', () => {

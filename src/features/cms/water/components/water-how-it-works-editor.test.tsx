@@ -102,19 +102,57 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     ).toBeInTheDocument();
   });
 
-  it('always renders exactly 3 fixed step slots with no Add/Remove controls', () => {
+  it('renders zero step rows and a "no steps yet" hint when contentJson has none', () => {
     renderHowItWorks('', () => {});
 
+    expect(screen.queryByText('Step 1')).not.toBeInTheDocument();
+    expect(screen.getByText(/No steps yet/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Add Step' })).toBeInTheDocument();
+  });
+
+  it('"+ Add Step" appends a blank step row', () => {
+    const onChange = vi.fn();
+    renderHowItWorks(JSON.stringify({ items: [] }), onChange);
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Step' }));
+
+    const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
+    expect(JSON.parse(lastCall).items).toEqual([{ title: '', description: '' }]);
+  });
+
+  it('"Remove Step" removes only that row', () => {
+    const onChange = vi.fn();
+    renderHowItWorks(JSON.stringify({ items: realWaterSteps }), onChange);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove Step' })[1]);
+
+    const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
+    const items = JSON.parse(lastCall).items;
+    expect(items).toHaveLength(2);
+    expect(items[0].title).toBe('Choose Your Solution');
+    expect(items[1].title).toBe('Enjoy & Save');
+  });
+
+  it('renders any number of steps — 1, 2, or 4+ — not just 3', () => {
+    renderHowItWorks(
+      JSON.stringify({
+        items: [
+          { title: 'A', description: '1' },
+          { title: 'B', description: '2' },
+          { title: 'C', description: '3' },
+          { title: 'D', description: '4' },
+        ],
+      }),
+      () => {},
+    );
+
     expect(screen.getByText('Step 1')).toBeInTheDocument();
-    expect(screen.getByText('Step 2')).toBeInTheDocument();
-    expect(screen.getByText('Step 3')).toBeInTheDocument();
-    expect(screen.queryByText('Step 4')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /add step/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /remove step/i })).not.toBeInTheDocument();
+    expect(screen.getByText('Step 4')).toBeInTheDocument();
+    expect(screen.queryByText('Step 5')).not.toBeInTheDocument();
   });
 
   it('renders only title/description per step — no icon or step-number field', () => {
-    renderHowItWorks('', () => {});
+    renderHowItWorks(JSON.stringify({ items: realWaterSteps }), () => {});
 
     expect(screen.queryByLabelText(/icon/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/number/i)).not.toBeInTheDocument();
@@ -184,7 +222,7 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     expect(parsed.items[2].title).toBe('Enjoy & Save');
   });
 
-  it('handles undefined/null-like/empty contentJson without crashing, showing 3 blank items', () => {
+  it('handles undefined/null-like/empty contentJson without crashing, showing zero items', () => {
     const { unmount: unmount1 } = renderHowItWorks('', () => {});
     unmount1();
     const { unmount: unmount2 } = renderHowItWorks('   ', () => {});
@@ -193,19 +231,21 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     unmount3();
 
     renderHowItWorks('{}', () => {});
-    expect(screen.getByText('Step 1')).toBeInTheDocument();
-    expect(screen.getByText('Step 3')).toBeInTheDocument();
+    expect(screen.queryByText('Step 1')).not.toBeInTheDocument();
+    expect(screen.getByText(/No steps yet/)).toBeInTheDocument();
   });
 
-  it('pads a malformed/incomplete items array up to exactly 3 without crashing', () => {
-    renderHowItWorks(JSON.stringify({ items: [{ title: 'Only one' }] }), () => {});
+  it('keeps a single-item items array as-is, without padding it up to 3', () => {
+    renderHowItWorks(
+      JSON.stringify({ items: [{ title: 'Only one', description: 'X' }] }),
+      () => {},
+    );
 
     expect(screen.getByDisplayValue('Only one')).toBeInTheDocument();
-    expect(screen.getByText('Step 2')).toBeInTheDocument();
-    expect(screen.getByText('Step 3')).toBeInTheDocument();
+    expect(screen.queryByText('Step 2')).not.toBeInTheDocument();
   });
 
-  it('truncates a items array longer than 3 down to exactly 3', () => {
+  it('keeps a 4-item items array as-is, without truncating it down to 3', () => {
     renderHowItWorks(
       JSON.stringify({
         items: [
@@ -219,15 +259,15 @@ describe('WATER Home HOW_IT_WORKS (via StructuredContentEditor)', () => {
     );
 
     expect(screen.getByDisplayValue('Three')).toBeInTheDocument();
-    expect(screen.queryByDisplayValue('Four')).not.toBeInTheDocument();
-    expect(screen.queryByText('Step 4')).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue('Four')).toBeInTheDocument();
+    expect(screen.getByText('Step 4')).toBeInTheDocument();
   });
 
-  it('ignores non-array/malformed items values (e.g. items as a string) and falls back to 3 blanks', () => {
+  it('ignores non-array/malformed items values (e.g. items as a string) and falls back to zero items', () => {
     renderHowItWorks(JSON.stringify({ items: 'oops' }), () => {});
 
-    expect(screen.getByText('Step 1')).toBeInTheDocument();
-    expect(screen.getByText('Step 3')).toBeInTheDocument();
+    expect(screen.queryByText('Step 1')).not.toBeInTheDocument();
+    expect(screen.getByText(/No steps yet/)).toBeInTheDocument();
   });
 
   it('preserves unrelated legacy contentJson keys when editing', () => {

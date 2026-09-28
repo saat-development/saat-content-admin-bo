@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
 import type { ProjectSlug } from '@/lib/projects';
 
 import {
@@ -25,8 +26,6 @@ type ParsedRoot = {
   rest: Record<string, unknown>;
 };
 
-const STAT_COUNT = 3;
-
 function toStringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
@@ -44,13 +43,9 @@ function toStat(value: unknown): WaterHeroStat {
   };
 }
 
-function toFixedStats(value: unknown): WaterHeroStat[] {
-  const source = Array.isArray(value) ? value.map(toStat) : [];
-  const stats = source.slice(0, STAT_COUNT);
-  while (stats.length < STAT_COUNT) {
-    stats.push({ title: '', description: '' });
-  }
-  return stats;
+/** A freely-lengthed list, unlike HowItWorksEditor's steps — no minimum or maximum count. */
+function toStats(value: unknown): WaterHeroStat[] {
+  return Array.isArray(value) ? value.map(toStat) : [];
 }
 
 function parseRoot(value: string): ParsedRoot {
@@ -59,7 +54,7 @@ function parseRoot(value: string): ParsedRoot {
     return {
       fields: {
         images: [],
-        stats: toFixedStats([]),
+        stats: [],
         secondaryButtonText: '',
         secondaryButtonUrl: '',
       },
@@ -71,7 +66,7 @@ function parseRoot(value: string): ParsedRoot {
     const parsed = JSON.parse(trimmed) as Record<string, unknown>;
     const fields: WaterHeroFields = {
       images: toStringArray(parsed.images),
-      stats: toFixedStats(parsed.stats),
+      stats: toStats(parsed.stats),
       secondaryButtonText:
         typeof parsed.secondaryButtonText === 'string' ? parsed.secondaryButtonText : '',
       secondaryButtonUrl:
@@ -87,7 +82,7 @@ function parseRoot(value: string): ParsedRoot {
     return {
       fields: {
         images: [],
-        stats: toFixedStats([]),
+        stats: [],
         secondaryButtonText: '',
         secondaryButtonUrl: '',
       },
@@ -99,7 +94,7 @@ function parseRoot(value: string): ParsedRoot {
 function isEmptyFields(fields: WaterHeroFields): boolean {
   return (
     fields.images.length === 0 &&
-    fields.stats.every((stat) => stat.title.trim() === '' && stat.description.trim() === '') &&
+    fields.stats.length === 0 &&
     fields.secondaryButtonText.trim() === '' &&
     fields.secondaryButtonUrl.trim() === ''
   );
@@ -115,10 +110,11 @@ export function hasBlankWaterHeroImages(value: string): boolean {
 }
 
 /**
- * Stats are always exactly 3 fixed slots (the public site's stat strip is a
- * fixed 3-column layout, same rationale as HowItWorksEditor's fixed steps)
- * — so unlike a freely-lengthed list, a stat missing either half is always
- * incomplete, not just "partially filled".
+ * Stats are a freely-lengthed, fully optional list for every WATER Hero
+ * section (home-hero, about-hero, contact-hero, solutions-hero) — no
+ * minimum or maximum count. A saved section can have zero stats; the only
+ * rule is that any stat row that does exist needs both a title and a
+ * description, so nothing half-filled reaches the public site.
  */
 export function hasIncompleteWaterHeroStats(value: string): boolean {
   return parseRoot(value).fields.stats.some(
@@ -154,6 +150,14 @@ export function WaterHeroEditor({
     });
   }
 
+  function addStat() {
+    update({ stats: [...fields.stats, { title: '', description: '' }] });
+  }
+
+  function removeStat(index: number) {
+    update({ stats: fields.stats.filter((_, i) => i !== index) });
+  }
+
   return (
     <div className="space-y-5">
       <div>
@@ -170,6 +174,12 @@ export function WaterHeroEditor({
       <div>
         <h4 className="text-saat-ink mb-2 text-[11px] font-bold">Stats</h4>
         <div className="space-y-2.5">
+          {fields.stats.length === 0 && (
+            <p className="text-saat-muted text-[10px] leading-snug">
+              No stats yet — optional, add one to show a stat strip for this section.
+            </p>
+          )}
+
           {fields.stats.map((stat, index) => (
             <div
               key={index}
@@ -208,11 +218,32 @@ export function WaterHeroEditor({
                   className="text-saat-ink h-9 w-full rounded-lg border border-[#CAD2DE] bg-white px-2.5 text-[11px]"
                 />
               </div>
+
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={() => removeStat(index)}
+                  className="text-[10px] font-bold text-[#C9372C] underline underline-offset-2"
+                >
+                  Remove Stat
+                </button>
+              </div>
             </div>
           ))}
         </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          onClick={addStat}
+          className="mt-2.5 h-8 border-[#CBD3DE] bg-white text-[10px] font-bold text-[#344054]"
+        >
+          + Add Stat
+        </Button>
+
         <span className="mt-1.5 block text-[10px] leading-snug text-[#8A96A8]">
-          Always exactly 3 stats — the public site&apos;s stat strip is a fixed 3-column layout.
+          Optional, and not limited to any fixed count — add as many as apply. Each stat needs both
+          a title and description to be complete.
         </span>
       </div>
 

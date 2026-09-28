@@ -383,6 +383,7 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
           <SectionTypePreview
             sectionType={section.sectionType}
             sectionKey={previewSectionKey}
+            slug={slug}
             project={project}
             title={title}
             subtitle={subtitle}
@@ -441,6 +442,8 @@ export function CmsPreviewContent({ slug, sectionId }: { slug: ProjectSlug; sect
 type SectionTypePreviewProps = {
   sectionType: string;
   sectionKey?: string;
+  /** WASH and WATER reuse the same sectionKey strings (e.g. "about-hero") for differently-shaped sections, so the Hero-shaped-fields check below must be scoped to this project rather than matching either project's guided-Hero set. */
+  slug?: ProjectSlug;
   project: { label: string; accent: string };
   title: string | null;
   subtitle: string | null;
@@ -453,6 +456,7 @@ type SectionTypePreviewProps = {
 export function SectionTypePreview({
   sectionType,
   sectionKey,
+  slug,
   project,
   title,
   subtitle,
@@ -475,8 +479,20 @@ export function SectionTypePreview({
       const heroImageSrc =
         resolvePublicMediaUrl(firstValidHeroImageUrl(contentJson)) ?? mediaThumbSrc(primaryMedia);
 
+      // WASH and WATER both use "about-hero"/"contact-hero" sectionKeys for
+      // differently-shaped sections, so this must resolve against the
+      // current project's own guided-Hero set, not either project's
+      // unconditionally — otherwise widening WATER's set (or WASH's, later)
+      // would leak Hero-shaped fields into the other project's section
+      // sharing that key. Falls back to checking both sets when no `slug`
+      // is given (existing callers that don't have project context).
       const isHeroEditorSection = Boolean(
-        sectionKey && (isGuidedHeroSection(sectionKey) || isGuidedWaterHeroSection(sectionKey)),
+        sectionKey &&
+        (slug === 'water'
+          ? isGuidedWaterHeroSection(sectionKey)
+          : slug === 'wash'
+            ? isGuidedHeroSection(sectionKey)
+            : isGuidedHeroSection(sectionKey) || isGuidedWaterHeroSection(sectionKey)),
       );
 
       const rawTrustItems = isHeroEditorSection ? contentJson?.trustItems : undefined;

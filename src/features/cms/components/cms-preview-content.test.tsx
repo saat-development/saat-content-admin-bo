@@ -184,11 +184,12 @@ describe('SectionTypePreview — home-hero trustItems and secondary CTA (regress
     expect(screen.getByText('Learn More')).toBeInTheDocument();
   });
 
-  it('about-hero is unaffected: no trustItems/secondary CTA assumed for its {items:[...]} shape', () => {
+  it('WASH about-hero is unaffected: no trustItems/secondary CTA assumed for its {items:[...]} shape', () => {
     render(
       <SectionTypePreview
         sectionType="Hero"
         sectionKey="about-hero"
+        slug="wash"
         project={project}
         title="About Us"
         subtitle={null}
@@ -207,11 +208,12 @@ describe('SectionTypePreview — home-hero trustItems and secondary CTA (regress
     expect(screen.getByText('About Us')).toBeInTheDocument();
   });
 
-  it('contact-hero is unaffected: no trustItems/secondary CTA rendered for a text-only Hero section', () => {
+  it('WASH contact-hero is unaffected: no trustItems/secondary CTA rendered for its plain Hero section', () => {
     render(
       <SectionTypePreview
         sectionType="Hero"
         sectionKey="contact-hero"
+        slug="wash"
         project={project}
         title="Get in Touch"
         subtitle={null}
@@ -562,17 +564,20 @@ function renderWaterPreview({
   contentJson = null,
   title = 'Section Title',
   buttonText = null,
+  slug = 'water',
 }: {
   sectionType: string;
   sectionKey: string;
   contentJson?: Record<string, unknown> | null;
   title?: string;
   buttonText?: string | null;
+  slug?: 'wash' | 'water';
 }) {
   return render(
     <SectionTypePreview
       sectionType={sectionType}
       sectionKey={sectionKey}
+      slug={slug}
       project={project}
       title={title}
       subtitle={null}
@@ -700,11 +705,89 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     });
   });
 
-  describe('HERO — sections that are NOT a real Hero editor never show trustItems/stats/secondary CTA', () => {
-    it('ABOUT_HERO (StandardCardsEditor content) ignores stray Hero-editor-shaped fields', () => {
+  describe('HERO — about-hero, contact-hero, and solutions-hero are now real WaterHeroEditor sections, same as home-hero', () => {
+    it('ABOUT_HERO renders WaterHeroEditor-shaped stats and secondary CTA', () => {
       renderWaterPreview({
         sectionType: 'HERO',
         sectionKey: 'about-hero',
+        title: 'About Us',
+        buttonText: 'Learn More',
+        contentJson: {
+          images: ['/public/media/about-hero/file'],
+          stats: [{ title: 'Founded', description: '2018' }],
+          secondaryButtonText: 'Our Story',
+          secondaryButtonUrl: '/about/story',
+        },
+      });
+
+      expect(screen.getByText('About Us')).toBeInTheDocument();
+      expect(screen.getByText('Founded')).toBeInTheDocument();
+      expect(screen.getByText('2018')).toBeInTheDocument();
+      expect(screen.getByText('Our Story')).toBeInTheDocument();
+    });
+
+    it('CONTACT_HERO renders WaterHeroEditor-shaped stats and secondary CTA', () => {
+      renderWaterPreview({
+        sectionType: 'HERO',
+        sectionKey: 'contact-hero',
+        title: 'Get in Touch',
+        contentJson: {
+          stats: [{ title: 'Support', description: '24/7' }],
+          secondaryButtonText: 'View FAQ',
+          secondaryButtonUrl: '/contact/faq',
+        },
+      });
+
+      expect(screen.getByText('Get in Touch')).toBeInTheDocument();
+      expect(screen.getByText('Support')).toBeInTheDocument();
+      expect(screen.getByText('24/7')).toBeInTheDocument();
+      expect(screen.getByText('View FAQ')).toBeInTheDocument();
+    });
+
+    it('SOLUTIONS_HERO renders WaterHeroEditor-shaped stats and secondary CTA', () => {
+      renderWaterPreview({
+        sectionType: 'HERO',
+        sectionKey: 'solutions-hero',
+        title: 'Water Solutions',
+        contentJson: {
+          stats: [{ title: 'Filters', description: 'Installed' }],
+          secondaryButtonText: 'See Products',
+          secondaryButtonUrl: '/solutions/products',
+        },
+      });
+
+      expect(screen.getByText('Water Solutions')).toBeInTheDocument();
+      expect(screen.getByText('Filters')).toBeInTheDocument();
+      expect(screen.getByText('Installed')).toBeInTheDocument();
+      expect(screen.getByText('See Products')).toBeInTheDocument();
+    });
+
+    it('HERO renders a non-3 stat count (4 stats) — stats have no fixed count for any WATER Hero section', () => {
+      renderWaterPreview({
+        sectionType: 'HERO',
+        sectionKey: 'home-hero',
+        title: 'Smart Water Solutions',
+        contentJson: {
+          images: ['/public/media/water-hero/file'],
+          stats: [
+            { title: 'Smart', description: 'Technology' },
+            { title: 'Clean', description: 'Water' },
+            { title: 'Sustainable', description: 'Future' },
+            { title: 'Trusted', description: 'By Thousands' },
+          ],
+        },
+      });
+
+      expect(screen.getByText('Smart')).toBeInTheDocument();
+      expect(screen.getByText('Trusted')).toBeInTheDocument();
+      expect(screen.getByText('By Thousands')).toBeInTheDocument();
+    });
+
+    it("WASH about-hero and contact-hero remain unaffected (scoped to their own project, not WATER's guided set)", () => {
+      renderWaterPreview({
+        sectionType: 'HERO',
+        sectionKey: 'about-hero',
+        slug: 'wash',
         title: 'About Us',
         contentJson: {
           items: [{ title: 'Founded 2018', description: 'Started with a mission.' }],
@@ -715,22 +798,6 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
       });
 
       expect(screen.getByText('About Us')).toBeInTheDocument();
-      expect(screen.queryByText('Should not render')).not.toBeInTheDocument();
-    });
-
-    it('CONTACT_HERO (text-only, no contentJson) ignores stray Hero-editor-shaped fields', () => {
-      renderWaterPreview({
-        sectionType: 'HERO',
-        sectionKey: 'contact-hero',
-        title: 'Get in Touch',
-        contentJson: {
-          stats: [{ title: 'Should not render', description: 'Should not render' }],
-          secondaryButtonText: 'Should not render',
-          secondaryButtonUrl: '/x',
-        },
-      });
-
-      expect(screen.getByText('Get in Touch')).toBeInTheDocument();
       expect(screen.queryByText('Should not render')).not.toBeInTheDocument();
     });
   });
@@ -865,6 +932,40 @@ describe('SectionTypePreview — WATER persisted (uppercase) sectionType values'
     });
 
     expect(screen.getByText('Benefits')).toBeInTheDocument();
+  });
+
+  it('HOW_IT_WORKS renders a non-3 step count (2 steps) — no fixed-3 assumption in Preview', () => {
+    renderWaterPreview({
+      sectionType: 'FEATURES',
+      sectionKey: 'home-how-it-works',
+      contentJson: {
+        items: [
+          { title: 'Choose Your Solution', description: 'Pick a plan.' },
+          { title: 'Book Installation', description: 'Within 48 hours.' },
+        ],
+      },
+    });
+
+    expect(screen.getByText('Choose Your Solution')).toBeInTheDocument();
+    expect(screen.getByText('Book Installation')).toBeInTheDocument();
+  });
+
+  it('HOW_IT_WORKS renders a non-3 step count (4 steps) — no fixed-3 assumption in Preview', () => {
+    renderWaterPreview({
+      sectionType: 'FEATURES',
+      sectionKey: 'home-how-it-works',
+      contentJson: {
+        items: [
+          { title: 'One', description: 'A' },
+          { title: 'Two', description: 'B' },
+          { title: 'Three', description: 'C' },
+          { title: 'Four', description: 'D' },
+        ],
+      },
+    });
+
+    expect(screen.getByText('One')).toBeInTheDocument();
+    expect(screen.getByText('Four')).toBeInTheDocument();
   });
 
   it('STATS (IMPACT_STATS) renders title2, coverage text, stat cards, and closing text', () => {
