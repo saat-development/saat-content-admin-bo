@@ -27,7 +27,7 @@ import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 import type { MediaAsset } from '@/features/media/types';
 import { MediaPickerDialog } from '@/features/site-settings/components/media-picker-dialog';
 
-import { createCmsSection, fetchCmsSections, upsertCmsSectionTranslation } from '../api/cms-api';
+import { createCmsSectionWithTranslations, fetchCmsSections } from '../api/cms-api';
 import {
   createCmsSectionSchema,
   type CmsTranslationFormValues,
@@ -152,11 +152,7 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
   });
   const existingSectionKeys = useMemo(() => {
     const rawKeys = (existingSectionsForPage?.data ?? []).map((s) => s.sectionKey);
-    // A WATER row saved under an old (pre-rename) sectionKey is the same
-    // section as its new-key counterpart until the backend migration has
-    // run in this environment — canonicalize so an admin can't create a
-    // "home-featured-products" duplicate while real content still sits
-    // under "FEATURED_PRODUCTS", etc.
+
     return new Set(isWaterProject ? rawKeys.map(resolveCanonicalWaterSectionKey) : rawKeys);
   }, [existingSectionsForPage, isWaterProject]);
 
@@ -198,48 +194,26 @@ export function CreateCmsSectionForm({ slug }: { slug: ProjectSlug }) {
       return;
     }
 
-    let sectionIdFromApi: string | null = null;
+    const translations: Partial<Record<LanguageCode, CmsSectionTranslationInput>> = {};
+    for (const lang of ['EN', 'KM'] as LanguageCode[]) {
+      const input = toTranslationInput(values.translations[lang]);
+      if (Object.keys(input).length > 0) translations[lang] = input;
+    }
 
     try {
-      const sectionRes = await createCmsSection({
+      const section = await createCmsSectionWithTranslations({
         project: project.code,
         pageKey: values.page,
         sectionKey: values.sectionKey,
         sectionType: values.sectionType,
         displayOrder: values.displayOrder,
         ...(primaryMedia ? { primaryMediaId: primaryMedia.id } : {}),
+        ...(Object.keys(translations).length > 0 ? { translations } : {}),
       });
-      sectionIdFromApi = sectionRes.id;
-
-      await Promise.all(
-        (['EN', 'KM'] as LanguageCode[]).map((lang) => {
-          const input = toTranslationInput(values.translations[lang]);
-          if (Object.keys(input).length === 0) return Promise.resolve();
-          return upsertCmsSectionTranslation(sectionIdFromApi!, lang, input);
-        }),
-      );
 
       toast.success('Section saved as draft');
-      router.push(`/admin/${slug}/cms/${sectionIdFromApi}/preview`);
+      router.push(`/admin/${slug}/cms/${section.id}/preview`);
     } catch (error: unknown) {
-      // If translation upsert failed but section was created, try retrying only translations
-      if (sectionIdFromApi) {
-        try {
-          await Promise.all(
-            (['EN', 'KM'] as LanguageCode[]).map((lang) => {
-              const input = toTranslationInput(values.translations[lang]);
-              if (Object.keys(input).length === 0) return Promise.resolve();
-              return upsertCmsSectionTranslation(sectionIdFromApi as string, lang, input);
-            }),
-          );
-          toast.success('Section saved as draft (translations retried)');
-          router.push(`/admin/${slug}/cms/${sectionIdFromApi}/preview`);
-          return;
-        } catch {
-          // Translation retry also failed - fall through to error below
-        }
-      }
-
       const rawMessage =
         error instanceof Error ? error.message : 'Unable to save the section. Please try again.';
       const message = /duplicate|unique|already exists/i.test(rawMessage)

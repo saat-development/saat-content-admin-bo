@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Eye, ImagePlus } from 'lucide-react';
+import { Check, Eye, History, ImagePlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -27,12 +27,8 @@ import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 
 import { MediaPickerDialog } from '@/features/site-settings/components/media-picker-dialog';
 
-import {
-  fetchCmsSectionById,
-  updateCmsSection,
-  updateCmsSectionStatus,
-  upsertCmsSectionTranslation,
-} from '../api/cms-api';
+import { fetchCmsSectionById, saveCmsSection, updateCmsSectionStatus } from '../api/cms-api';
+import { CmsSectionVersionHistory } from './cms-section-version-history';
 import type {
   CmsSectionDetail,
   CmsSectionStatus,
@@ -542,27 +538,6 @@ function StatusPill({ status }: { status: CmsSectionStatus }) {
   );
 }
 
-async function upsertTranslationWithRetry(
-  sectionId: string,
-  lang: LanguageCode,
-  input: CmsSectionTranslationInput,
-): Promise<void> {
-  const maxRetries = 2;
-  let lastError: unknown;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      await upsertCmsSectionTranslation(sectionId, lang, input);
-      return;
-    } catch (err) {
-      lastError = err;
-      if (attempt < maxRetries) {
-        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
-      }
-    }
-  }
-  throw lastError;
-}
-
 export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sectionId: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -576,6 +551,8 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
   const [visible, setVisible] = useState(false);
   const [primaryMedia, setPrimaryMedia] = useState<SelectedMedia>(null);
   const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
 
   const {
     control,
@@ -630,12 +607,6 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
           return;
         }
 
-        // A WATER row saved under an old (pre-rename) sectionKey is the same
-        // section as its new-key counterpart until the backend migration has
-        // actually run in this environment — canonicalize on load so the
-        // guided editor still dispatches, the registry lookup below still
-        // matches, and saving this section (even unchanged) migrates it to
-        // the canonical key going forward.
         const canonicalSectionKey = isWaterProject
           ? resolveCanonicalWaterSectionKey(data.sectionKey)
           : data.sectionKey;
@@ -664,7 +635,7 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
     return () => {
       cancelled = true;
     };
-  }, [sectionId, reset, project.code, isWaterProject]);
+  }, [sectionId, reset, project.code, isWaterProject, reloadToken]);
 
   const sectionType = useWatch({ control, name: 'sectionType' });
   const sectionKey = useWatch({ control, name: 'sectionKey' });
@@ -693,44 +664,22 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
     }
 
     try {
-      const updatedSection = await updateCmsSection(sectionId, {
-        pageKey: values.page,
-        sectionKey: values.sectionKey,
-        sectionType: values.sectionType,
-        displayOrder: values.displayOrder,
-        primaryMediaId: primaryMedia?.id ?? null,
+      const savedSection = await saveCmsSection(sectionId, {
+        section: {
+          pageKey: values.page,
+          sectionKey: values.sectionKey,
+          sectionType: values.sectionType,
+          displayOrder: values.displayOrder,
+          primaryMediaId: primaryMedia?.id ?? null,
+        },
+        translations: {
+          EN: toTranslationInput(values.translations.EN),
+          KM: toTranslationInput(values.translations.KM),
+        },
       });
 
-      setSection((prev) =>
-        prev
-          ? {
-              ...prev,
-              pageKey: updatedSection.pageKey,
-              sectionKey: updatedSection.sectionKey,
-              sectionType: updatedSection.sectionType,
-              displayOrder: updatedSection.displayOrder,
-              primaryMediaId: updatedSection.primaryMediaId,
-              primaryMedia: updatedSection.primaryMedia,
-            }
-          : prev,
-      );
-      setPrimaryMedia(updatedSection.primaryMedia ?? null);
-
-      const results = await Promise.allSettled(
-        (['EN', 'KM'] as LanguageCode[]).map((lang) => {
-          const input = toTranslationInput(values.translations[lang]);
-          return upsertTranslationWithRetry(sectionId, lang, input);
-        }),
-      );
-
-      const failures = results.filter((r) => r.status === 'rejected');
-      if (failures.length > 0) {
-        toast.warning(
-          'Section metadata saved but some translations failed after retries. Please try again.',
-        );
-        invalidateCmsQueries();
-        return false;
-      }
+      setSection(savedSection);
+      setPrimaryMedia(savedSection.primaryMedia ?? null);
 
       toast.success('Section updated successfully');
       invalidateCmsQueries();
@@ -888,6 +837,21 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
           >
             <Eye className="size-4" />
             Preview
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              if (isDirty) {
+                toast.warning('Save your changes before opening version history.');
+                return;
+              }
+              setIsHistoryOpen(true);
+            }}
+            className="text-saat-ink h-10 border-[#CBD3DE] bg-white px-3.5 text-xs font-bold"
+          >
+            <History className="size-4" />
+            History
           </Button>
           <Button
             type="button"
@@ -1462,6 +1426,20 @@ export function EditCmsSectionForm({ slug, sectionId }: { slug: ProjectSlug; sec
         onClose={() => setIsMediaPickerOpen(false)}
         onSelect={(media) => setPrimaryMedia(media)}
       />
+
+      {section && (
+        <CmsSectionVersionHistory
+          slug={slug}
+          sectionId={sectionId}
+          sectionKey={section.sectionKey}
+          open={isHistoryOpen}
+          onOpenChange={setIsHistoryOpen}
+          onRolledBack={() => {
+            invalidateCmsQueries();
+            setReloadToken((token) => token + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

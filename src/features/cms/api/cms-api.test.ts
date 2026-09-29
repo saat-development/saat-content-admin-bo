@@ -14,11 +14,13 @@ vi.mock('@/lib/api/axios-client', () => ({
 
 import {
   createCmsSection,
+  createCmsSectionWithTranslations,
   deleteCmsSection,
   fetchCmsSectionById,
   fetchCmsSections,
   fetchCmsSectionStats,
   reorderCmsSections,
+  saveCmsSection,
   updateCmsSection,
   updateCmsSectionStatus,
   upsertCmsSectionTranslation,
@@ -86,6 +88,37 @@ describe('cms-api', () => {
 
     expect(postMock).toHaveBeenCalledWith('/admin/cms-sections', payload);
     expect(result).toBe(created);
+  });
+
+  it('createCmsSectionWithTranslations posts to the combined create route with the payload', async () => {
+    const created = { id: 'section-1', translations: [{ language: 'EN' }] };
+    postMock.mockResolvedValue({ data: created });
+
+    const payload = {
+      project: 'WATER' as const,
+      pageKey: 'Home',
+      sectionKey: 'hero',
+      sectionType: 'Hero',
+      translations: { EN: { title: 'Hi' } },
+    };
+    const result = await createCmsSectionWithTranslations(payload);
+
+    expect(postMock).toHaveBeenCalledWith('/admin/cms-sections/with-translations', payload);
+    expect(result).toBe(created);
+  });
+
+  it('saveCmsSection PATCHes the combined save route with the payload', async () => {
+    const saved = { id: 'section-1', pageKey: 'About' };
+    patchMock.mockResolvedValue({ data: saved });
+
+    const payload = {
+      section: { pageKey: 'About' },
+      translations: { EN: { title: 'Hi' } },
+    };
+    const result = await saveCmsSection('section-1', payload);
+
+    expect(patchMock).toHaveBeenCalledWith('/admin/cms-sections/section-1/save', payload);
+    expect(result).toBe(saved);
   });
 
   it('upsertCmsSectionTranslation PUTs to the section/language route', async () => {

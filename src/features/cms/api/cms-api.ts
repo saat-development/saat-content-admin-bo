@@ -5,11 +5,13 @@ import type {
   CmsSection,
   CmsSectionCreatePayload,
   CmsSectionDetail,
+  CmsSectionSavePayload,
   CmsSectionStats,
   CmsSectionStatus,
   CmsSectionsApiResponse,
   CmsSectionTranslationInput,
   CmsSectionUpdatePayload,
+  CmsSectionWithTranslationsCreatePayload,
   LanguageCode,
   CmsSectioinReorderRayload,
 } from '../types';
@@ -67,6 +69,17 @@ export async function createCmsSection(payload: CmsSectionCreatePayload): Promis
   return response.data;
 }
 
+/** One combined request that creates the section and upserts whichever translations are provided, in a single backend transaction that captures exactly one version snapshot. */
+export async function createCmsSectionWithTranslations(
+  payload: CmsSectionWithTranslationsCreatePayload,
+): Promise<CmsSectionDetail> {
+  const response = await api.post<CmsSectionDetail>(
+    '/admin/cms-sections/with-translations',
+    payload,
+  );
+  return response.data;
+}
+
 export async function upsertCmsSectionTranslation(
   sectionId: string,
   language: LanguageCode,
@@ -89,6 +102,18 @@ export async function updateCmsSection(
   payload: CmsSectionUpdatePayload,
 ): Promise<CmsSection> {
   const response = await api.patch<CmsSection>(`/admin/cms-sections/${sectionId}`, payload);
+  return response.data;
+}
+
+/** One combined request that applies section field updates and upserts whichever translations are present, in a single backend transaction that captures exactly one version snapshot — this is what the edit form's Save button calls instead of 3 separate requests. */
+export async function saveCmsSection(
+  sectionId: string,
+  payload: CmsSectionSavePayload,
+): Promise<CmsSectionDetail> {
+  const response = await api.patch<CmsSectionDetail>(
+    `/admin/cms-sections/${sectionId}/save`,
+    payload,
+  );
   return response.data;
 }
 

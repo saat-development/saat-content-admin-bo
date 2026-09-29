@@ -99,3 +99,74 @@ export type CmsSectioinReorderRayload = {
   pageKey: string;
   items: CmsSectionReorderItem[];
 };
+
+export type CmsSectionWithTranslationsCreatePayload = CmsSectionCreatePayload & {
+  translations?: Partial<Record<LanguageCode, CmsSectionTranslationInput>>;
+};
+
+export type CmsSectionSavePayload = {
+  section: CmsSectionUpdatePayload;
+  translations?: Partial<Record<LanguageCode, CmsSectionTranslationInput>>;
+};
+
+export type CmsSectionVersionCreator = {
+  id: string;
+  fullName: string;
+  email: string;
+} | null;
+
+export type CmsSectionVersionListItem = {
+  id: string;
+  versionNumber: number;
+  creator: CmsSectionVersionCreator;
+  createdAt: string;
+};
+
+export type CmsSectionSnapshotTranslation = {
+  language: LanguageCode;
+  title: string | null;
+  subtitle: string | null;
+  description: string | null;
+  contentJson: Record<string, unknown>;
+  buttonText: string | null;
+  buttonUrl: string | null;
+};
+
+export type CmsSectionSnapshot = {
+  section: {
+    sectionKey?: string;
+    sectionType: string;
+    displayOrder: number;
+    status: CmsSectionStatus;
+    primaryMediaId: string | null;
+    /** Resolved by the version-detail endpoint only (never the list endpoint) — same shape as the live section's own resolved CmsSection['primaryMedia']. Still resolved (not null) for a soft-deleted media asset, for historical accuracy. */
+    primaryMedia: CmsSectionMedia;
+  };
+  translations: CmsSectionSnapshotTranslation[];
+};
+
+export type CmsSectionVersionDetail = CmsSectionVersionListItem & {
+  snapshot: CmsSectionSnapshot;
+};
+
+export type CmsSectionVersionsApiResponse = {
+  data: CmsSectionVersionListItem[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+};
+
+export type RollbackCmsSectionPayload = {
+  reason?: string;
+};
+
+export type RollbackCmsSectionResult = {
+  rolledBack: boolean;
+  reason?: 'no-change';
+  preRollbackVersionNumber?: number;
+  preRollbackVersionReused?: boolean;
+  warnings: string[];
+};

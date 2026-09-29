@@ -7,23 +7,16 @@ import type { MediaAsset, MediaListApiResponse } from '@/features/media/types';
 
 import { CreateCmsSectionForm } from './create-cms-section-form';
 
-const {
-  createCmsSectionMock,
-  upsertCmsSectionTranslationMock,
-  fetchCmsSectionsMock,
-  fetchMediaListMock,
-  pushMock,
-} = vi.hoisted(() => ({
-  createCmsSectionMock: vi.fn(),
-  upsertCmsSectionTranslationMock: vi.fn(),
-  fetchCmsSectionsMock: vi.fn(),
-  fetchMediaListMock: vi.fn(),
-  pushMock: vi.fn(),
-}));
+const { createCmsSectionWithTranslationsMock, fetchCmsSectionsMock, fetchMediaListMock, pushMock } =
+  vi.hoisted(() => ({
+    createCmsSectionWithTranslationsMock: vi.fn(),
+    fetchCmsSectionsMock: vi.fn(),
+    fetchMediaListMock: vi.fn(),
+    pushMock: vi.fn(),
+  }));
 
 vi.mock('../api/cms-api', () => ({
-  createCmsSection: createCmsSectionMock,
-  upsertCmsSectionTranslation: upsertCmsSectionTranslationMock,
+  createCmsSectionWithTranslations: createCmsSectionWithTranslationsMock,
   fetchCmsSections: fetchCmsSectionsMock,
 }));
 
@@ -96,8 +89,7 @@ async function selectPageAndSection(
 }
 
 beforeEach(() => {
-  createCmsSectionMock.mockReset();
-  upsertCmsSectionTranslationMock.mockReset();
+  createCmsSectionWithTranslationsMock.mockReset();
   fetchCmsSectionsMock.mockReset();
   fetchMediaListMock.mockReset();
   pushMock.mockReset();
@@ -107,7 +99,7 @@ beforeEach(() => {
     meta: { page: 1, limit: 100, total: 0, totalPages: 0 },
   });
   fetchMediaListMock.mockResolvedValue(mediaListResponse);
-  upsertCmsSectionTranslationMock.mockResolvedValue({});
+  createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-1' });
 });
 
 describe('CreateCmsSectionForm', () => {
@@ -119,7 +111,7 @@ describe('CreateCmsSectionForm', () => {
     await user.click(saveButton);
 
     expect(await screen.findByText('Section type is required')).toBeInTheDocument();
-    expect(createCmsSectionMock).not.toHaveBeenCalled();
+    expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
   });
 
   it('derives sectionKey and sectionType from the selected Page + Section', async () => {
@@ -132,9 +124,9 @@ describe('CreateCmsSectionForm', () => {
     expect(screen.getByText('Section Type: Hero')).toBeInTheDocument();
   });
 
-  it('creates the section and its EN translation, then navigates to preview', async () => {
+  it('creates the section and its EN translation in one combined call, then navigates to preview', async () => {
     const user = userEvent.setup();
-    createCmsSectionMock.mockResolvedValue({ id: 'section-1' });
+    createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-1' });
     renderForm();
 
     await selectSection(user, 'Hero');
@@ -144,31 +136,20 @@ describe('CreateCmsSectionForm', () => {
     await user.click(saveButton);
 
     await waitFor(() => {
-      expect(createCmsSectionMock).toHaveBeenCalledWith(
+      expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
         expect.objectContaining({
           project: 'WASH',
           pageKey: 'Home',
           sectionKey: 'home-hero',
           sectionType: 'Hero',
           displayOrder: 1,
+          translations: {
+            EN: expect.objectContaining({ title: 'My Hero Title' }),
+          },
         }),
       );
     });
-
-    await waitFor(() => {
-      expect(upsertCmsSectionTranslationMock).toHaveBeenCalledWith(
-        'section-1',
-        'EN',
-        expect.objectContaining({ title: 'My Hero Title' }),
-      );
-    });
-
-    // KM translation is entirely empty, so it must not be sent at all.
-    expect(upsertCmsSectionTranslationMock).not.toHaveBeenCalledWith(
-      'section-1',
-      'KM',
-      expect.anything(),
-    );
+    expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledTimes(1);
 
     await waitFor(() => {
       expect(pushMock).toHaveBeenCalledWith('/admin/wash/cms/section-1/preview');
@@ -177,7 +158,7 @@ describe('CreateCmsSectionForm', () => {
 
   it('includes the guided FAQ content as parsed JSON in the translation payload', async () => {
     const user = userEvent.setup();
-    createCmsSectionMock.mockResolvedValue({ id: 'section-2' });
+    createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-2' });
     renderForm();
 
     await selectSection(user, 'FAQ');
@@ -190,11 +171,13 @@ describe('CreateCmsSectionForm', () => {
     await user.click(saveButton);
 
     await waitFor(() => {
-      expect(upsertCmsSectionTranslationMock).toHaveBeenCalledWith(
-        'section-2',
-        'EN',
+      expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
         expect.objectContaining({
-          contentJson: { faqs: [{ question: 'Is it safe?', answer: 'Yes, completely.' }] },
+          translations: expect.objectContaining({
+            EN: expect.objectContaining({
+              contentJson: { faqs: [{ question: 'Is it safe?', answer: 'Yes, completely.' }] },
+            }),
+          }),
         }),
       );
     });
@@ -202,7 +185,7 @@ describe('CreateCmsSectionForm', () => {
 
   it('lets the admin pick a primary media asset and includes it on create', async () => {
     const user = userEvent.setup();
-    createCmsSectionMock.mockResolvedValue({ id: 'section-3' });
+    createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-3' });
     renderForm();
 
     await selectSection(user, 'Hero');
@@ -218,7 +201,7 @@ describe('CreateCmsSectionForm', () => {
     await user.click(saveButton);
 
     await waitFor(() => {
-      expect(createCmsSectionMock).toHaveBeenCalledWith(
+      expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
         expect.objectContaining({ primaryMediaId: 'media-1' }),
       );
     });
@@ -226,7 +209,7 @@ describe('CreateCmsSectionForm', () => {
 
   it('shows a server error banner when section creation fails', async () => {
     const user = userEvent.setup();
-    createCmsSectionMock.mockRejectedValue(new Error('boom'));
+    createCmsSectionWithTranslationsMock.mockRejectedValue(new Error('boom'));
     renderForm();
 
     await selectSection(user, 'Hero');
@@ -292,7 +275,7 @@ describe('CreateCmsSectionForm', () => {
 
   it('blocks saving home-about with 0 or 1 features and allows saving with 2+', async () => {
     const user = userEvent.setup();
-    createCmsSectionMock.mockResolvedValue({ id: 'section-about' });
+    createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-about' });
     renderForm();
 
     await selectSection(user, 'About');
@@ -303,13 +286,13 @@ describe('CreateCmsSectionForm', () => {
     // 0 features.
     await user.click(saveButton);
     expect(await screen.findByText('Add at least 2 features.')).toBeInTheDocument();
-    expect(createCmsSectionMock).not.toHaveBeenCalled();
+    expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
 
     // 1 feature.
     await user.click(screen.getByRole('button', { name: '+ Add Feature' }));
     await user.click(saveButton);
     expect(await screen.findByText('Add at least 2 features.')).toBeInTheDocument();
-    expect(createCmsSectionMock).not.toHaveBeenCalled();
+    expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
 
     // 2 features - now allowed, once both are actually filled in.
     await user.click(screen.getByRole('button', { name: '+ Add Feature' }));
@@ -322,7 +305,7 @@ describe('CreateCmsSectionForm', () => {
     await user.click(saveButton);
 
     await waitFor(() => {
-      expect(createCmsSectionMock).toHaveBeenCalledWith(
+      expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
         expect.objectContaining({ sectionKey: 'home-about', sectionType: 'Cards' }),
       );
     });
@@ -344,7 +327,7 @@ describe('CreateCmsSectionForm', () => {
     await user.click(saveButton);
 
     expect(await screen.findByText('Each item needs a title and description.')).toBeInTheDocument();
-    expect(createCmsSectionMock).not.toHaveBeenCalled();
+    expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
   });
 
   it('blocks saving home-faq when a question row is incomplete', async () => {
@@ -362,7 +345,7 @@ describe('CreateCmsSectionForm', () => {
     expect(
       await screen.findByText('Each question needs both a question and an answer.'),
     ).toBeInTheDocument();
-    expect(createCmsSectionMock).not.toHaveBeenCalled();
+    expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
   });
 
   it('keeps EN and KM FAQ content independent for home-faq', async () => {
@@ -407,7 +390,7 @@ describe('CreateCmsSectionForm', () => {
       expect(
         await screen.findByText('Secondary button needs both text and a URL, or leave both blank.'),
       ).toBeInTheDocument();
-      expect(createCmsSectionMock).not.toHaveBeenCalled();
+      expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
     });
 
     it('blocks a secondary URL provided without secondary text', async () => {
@@ -429,12 +412,12 @@ describe('CreateCmsSectionForm', () => {
       expect(
         await screen.findByText('Secondary button needs both text and a URL, or leave both blank.'),
       ).toBeInTheDocument();
-      expect(createCmsSectionMock).not.toHaveBeenCalled();
+      expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
     });
 
     it('allows saving with both secondary fields blank, and with both filled', async () => {
       const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-cta' });
+      createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-cta' });
       renderForm();
 
       await selectSection(user, 'CTA');
@@ -448,7 +431,7 @@ describe('CreateCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(createCmsSectionMock).toHaveBeenCalledWith(
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({ sectionKey: 'home-cta', sectionType: 'CTA' }),
         );
       });
@@ -459,7 +442,7 @@ describe('CreateCmsSectionForm', () => {
 
     it('saves both secondary fields together under contentJson, preserving the primary button contract', async () => {
       const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-cta-2' });
+      createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-cta-2' });
       renderForm();
 
       await selectSection(user, 'CTA');
@@ -478,12 +461,14 @@ describe('CreateCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(upsertCmsSectionTranslationMock).toHaveBeenCalledWith(
-          'section-cta-2',
-          'EN',
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({
-            buttonText: 'Get Started',
-            contentJson: { secondaryButtonText: 'Contact Us', secondaryButtonUrl: '/contact' },
+            translations: expect.objectContaining({
+              EN: expect.objectContaining({
+                buttonText: 'Get Started',
+                contentJson: { secondaryButtonText: 'Contact Us', secondaryButtonUrl: '/contact' },
+              }),
+            }),
           }),
         );
       });
@@ -525,7 +510,7 @@ describe('CreateCmsSectionForm', () => {
       expect(
         await screen.findByText('Remove blank hero images, or fill them in.'),
       ).toBeInTheDocument();
-      expect(createCmsSectionMock).not.toHaveBeenCalled();
+      expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
     });
 
     it('blocks saving a blank trust item entry', async () => {
@@ -542,7 +527,7 @@ describe('CreateCmsSectionForm', () => {
       expect(
         await screen.findByText('Remove blank trust items, or fill them in.'),
       ).toBeInTheDocument();
-      expect(createCmsSectionMock).not.toHaveBeenCalled();
+      expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
     });
 
     it('blocks a half-filled hero secondary button, matching home-cta behavior', async () => {
@@ -561,12 +546,12 @@ describe('CreateCmsSectionForm', () => {
       expect(
         await screen.findByText('Secondary button needs both text and a URL, or leave both blank.'),
       ).toBeInTheDocument();
-      expect(createCmsSectionMock).not.toHaveBeenCalled();
+      expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
     });
 
     it('saves valid images, trust items, and secondary button together; Primary Media stays separate', async () => {
       const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-hero' });
+      createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-hero' });
       renderForm();
 
       await selectSection(user, 'Hero');
@@ -590,7 +575,7 @@ describe('CreateCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(createCmsSectionMock).toHaveBeenCalledWith(
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({
             sectionKey: 'home-hero',
             sectionType: 'Hero',
@@ -600,16 +585,18 @@ describe('CreateCmsSectionForm', () => {
       });
 
       await waitFor(() => {
-        expect(upsertCmsSectionTranslationMock).toHaveBeenCalledWith(
-          'section-hero',
-          'EN',
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({
-            contentJson: {
-              images: ['/img/a.png'],
-              trustItems: ['Industrial-grade machines'],
-              secondaryButtonText: '',
-              secondaryButtonUrl: '',
-            },
+            translations: expect.objectContaining({
+              EN: expect.objectContaining({
+                contentJson: {
+                  images: ['/img/a.png'],
+                  trustItems: ['Industrial-grade machines'],
+                  secondaryButtonText: '',
+                  secondaryButtonUrl: '',
+                },
+              }),
+            }),
           }),
         );
       });
@@ -651,12 +638,12 @@ describe('CreateCmsSectionForm', () => {
       expect(
         await screen.findByText('Each contact item needs a title, value, and description.'),
       ).toBeInTheDocument();
-      expect(createCmsSectionMock).not.toHaveBeenCalled();
+      expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
     });
 
     it('saves a complete contact item successfully', async () => {
       const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-contact-info' });
+      createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-contact-info' });
       renderForm();
 
       await selectPageAndSection(user, 'Contact', 'Contact Info');
@@ -671,20 +658,22 @@ describe('CreateCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(upsertCmsSectionTranslationMock).toHaveBeenCalledWith(
-          'section-contact-info',
-          'EN',
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({
-            contentJson: {
-              items: [
-                {
-                  icon: 'Phone',
-                  title: 'Call Us',
-                  value: '+855 12 345 678',
-                  description: 'Mon-Sat, 8am-6pm',
+            translations: expect.objectContaining({
+              EN: expect.objectContaining({
+                contentJson: {
+                  items: [
+                    {
+                      icon: 'Phone',
+                      title: 'Call Us',
+                      value: '+855 12 345 678',
+                      description: 'Mon-Sat, 8am-6pm',
+                    },
+                  ],
                 },
-              ],
-            },
+              }),
+            }),
           }),
         );
       });
@@ -729,12 +718,12 @@ describe('CreateCmsSectionForm', () => {
           'Each office detail needs a title and at least one non-blank line.',
         ),
       ).toBeInTheDocument();
-      expect(createCmsSectionMock).not.toHaveBeenCalled();
+      expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
     });
 
     it('saves complete office details and mapQuery successfully', async () => {
       const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-contact-office' });
+      createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-contact-office' });
       renderForm();
 
       await selectPageAndSection(user, 'Contact', 'Office Details');
@@ -748,14 +737,16 @@ describe('CreateCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(upsertCmsSectionTranslationMock).toHaveBeenCalledWith(
-          'section-contact-office',
-          'EN',
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({
-            contentJson: {
-              details: [{ icon: '', title: 'Main Office', lines: ['123 Example Street'] }],
-              mapQuery: 'SAAT Wash Phnom Penh',
-            },
+            translations: expect.objectContaining({
+              EN: expect.objectContaining({
+                contentJson: {
+                  details: [{ icon: '', title: 'Main Office', lines: ['123 Example Street'] }],
+                  mapQuery: 'SAAT Wash Phnom Penh',
+                },
+              }),
+            }),
           }),
         );
       });
@@ -927,7 +918,9 @@ describe('CreateCmsSectionForm', () => {
 
     it('slug="water" can create a curated About section end-to-end', async () => {
       const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-about-mission-vision' });
+      createCmsSectionWithTranslationsMock.mockResolvedValue({
+        id: 'section-about-mission-vision',
+      });
       renderForm('water');
 
       await selectPageAndSection(user, 'About', 'Mission & Vision');
@@ -943,7 +936,7 @@ describe('CreateCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(createCmsSectionMock).toHaveBeenCalledWith(
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({
             project: 'WATER',
             pageKey: 'About',
@@ -956,7 +949,7 @@ describe('CreateCmsSectionForm', () => {
 
     it('slug="water" can create a curated Contact section reusing the shared Contact Info editor', async () => {
       const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-contact-info' });
+      createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-contact-info' });
       renderForm('water');
 
       await selectPageAndSection(user, 'Contact', 'Information');
@@ -976,7 +969,7 @@ describe('CreateCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(createCmsSectionMock).toHaveBeenCalledWith(
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({
             project: 'WATER',
             pageKey: 'Contact',
@@ -989,7 +982,7 @@ describe('CreateCmsSectionForm', () => {
 
     it('slug="water" can create a curated Solutions section using the shared Standard Cards editor', async () => {
       const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-solutions-vending' });
+      createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-solutions-vending' });
       renderForm('water');
 
       await selectPageAndSection(user, 'Water Solutions', 'Water Vending');
@@ -1005,7 +998,7 @@ describe('CreateCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(createCmsSectionMock).toHaveBeenCalledWith(
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({
             project: 'WATER',
             pageKey: 'Solutions',
@@ -1035,7 +1028,7 @@ describe('CreateCmsSectionForm', () => {
       expect(
         await screen.findByText('Each item needs a title and description.'),
       ).toBeInTheDocument();
-      expect(createCmsSectionMock).not.toHaveBeenCalled();
+      expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
     });
 
     it('blocks saving home-benefits with a blank description', async () => {
@@ -1052,7 +1045,7 @@ describe('CreateCmsSectionForm', () => {
       expect(
         await screen.findByText('Each item needs a title and description.'),
       ).toBeInTheDocument();
-      expect(createCmsSectionMock).not.toHaveBeenCalled();
+      expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
     });
 
     it('blocks saving home-benefits when title/description are whitespace-only', async () => {
@@ -1070,12 +1063,12 @@ describe('CreateCmsSectionForm', () => {
       expect(
         await screen.findByText('Each item needs a title and description.'),
       ).toBeInTheDocument();
-      expect(createCmsSectionMock).not.toHaveBeenCalled();
+      expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
     });
 
     it('allows saving home-benefits with a complete card', async () => {
       const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-benefits' });
+      createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-benefits' });
       renderForm();
 
       await selectSection(user, 'Benefits');
@@ -1090,7 +1083,7 @@ describe('CreateCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(createCmsSectionMock).toHaveBeenCalledWith(
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({ sectionKey: 'home-benefits' }),
         );
       });
@@ -1101,7 +1094,7 @@ describe('CreateCmsSectionForm', () => {
 
     it('a completely untouched language is not required to have any cards', async () => {
       const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-benefits-2' });
+      createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-benefits-2' });
       renderForm();
 
       await selectSection(user, 'Benefits');
@@ -1117,7 +1110,7 @@ describe('CreateCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(createCmsSectionMock).toHaveBeenCalledWith(
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({ sectionKey: 'home-benefits' }),
         );
       });
@@ -1142,12 +1135,12 @@ describe('CreateCmsSectionForm', () => {
       expect(
         await screen.findByText('Each item needs a title and description.'),
       ).toBeInTheDocument();
-      expect(createCmsSectionMock).not.toHaveBeenCalled();
+      expect(createCmsSectionWithTranslationsMock).not.toHaveBeenCalled();
     });
 
     it('slug="water" allows saving a curated cards section once the item is complete', async () => {
       const user = userEvent.setup();
-      createCmsSectionMock.mockResolvedValue({ id: 'section-water-cards' });
+      createCmsSectionWithTranslationsMock.mockResolvedValue({ id: 'section-water-cards' });
       renderForm('water');
 
       await selectPageAndSection(user, 'Water Solutions', 'Business Solutions');
@@ -1162,7 +1155,7 @@ describe('CreateCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(createCmsSectionMock).toHaveBeenCalledWith(
+        expect(createCmsSectionWithTranslationsMock).toHaveBeenCalledWith(
           expect.objectContaining({ sectionKey: 'solutions-business', project: 'WATER' }),
         );
       });

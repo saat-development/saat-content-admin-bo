@@ -6,29 +6,40 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CmsSectionDetail } from '../types';
 import { EditCmsSectionForm } from './edit-cms-section-form';
 
-const {
-  fetchCmsSectionByIdMock,
-  updateCmsSectionMock,
-  updateCmsSectionStatusMock,
-  upsertCmsSectionTranslationMock,
-  pushMock,
-} = vi.hoisted(() => ({
-  fetchCmsSectionByIdMock: vi.fn(),
-  updateCmsSectionMock: vi.fn(),
-  updateCmsSectionStatusMock: vi.fn(),
-  upsertCmsSectionTranslationMock: vi.fn(),
-  pushMock: vi.fn(),
+const { fetchCmsSectionByIdMock, saveCmsSectionMock, updateCmsSectionStatusMock, pushMock } =
+  vi.hoisted(() => ({
+    fetchCmsSectionByIdMock: vi.fn(),
+    saveCmsSectionMock: vi.fn(),
+    updateCmsSectionStatusMock: vi.fn(),
+    pushMock: vi.fn(),
+  }));
+
+const { toastErrorMock, toastSuccessMock, toastWarningMock } = vi.hoisted(() => ({
+  toastErrorMock: vi.fn(),
+  toastSuccessMock: vi.fn(),
+  toastWarningMock: vi.fn(),
 }));
 
 vi.mock('../api/cms-api', () => ({
   fetchCmsSectionById: fetchCmsSectionByIdMock,
-  updateCmsSection: updateCmsSectionMock,
+  saveCmsSection: saveCmsSectionMock,
   updateCmsSectionStatus: updateCmsSectionStatusMock,
-  upsertCmsSectionTranslation: upsertCmsSectionTranslationMock,
+}));
+
+vi.mock('./cms-section-version-history', () => ({
+  CmsSectionVersionHistory: () => null,
 }));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock }),
+}));
+
+vi.mock('sonner', () => ({
+  toast: {
+    error: toastErrorMock,
+    success: toastSuccessMock,
+    warning: toastWarningMock,
+  },
 }));
 
 const baseSection: CmsSectionDetail = {
@@ -80,18 +91,29 @@ function renderForm(slug: 'wash' | 'water' = 'wash', sectionId = 'section-1') {
 
 beforeEach(() => {
   fetchCmsSectionByIdMock.mockReset();
-  updateCmsSectionMock.mockReset();
+  saveCmsSectionMock.mockReset();
   updateCmsSectionStatusMock.mockReset();
-  upsertCmsSectionTranslationMock.mockReset();
   pushMock.mockReset();
 
   fetchCmsSectionByIdMock.mockResolvedValue(baseSection);
-  updateCmsSectionMock.mockResolvedValue(baseSection);
+  saveCmsSectionMock.mockResolvedValue(baseSection);
   updateCmsSectionStatusMock.mockResolvedValue({ ...baseSection, status: 'PUBLISHED' });
-  upsertCmsSectionTranslationMock.mockResolvedValue({});
 });
 
 describe('EditCmsSectionForm', () => {
+  it('blocks opening version history while the form has unsaved changes', async () => {
+    const user = userEvent.setup();
+    renderForm();
+
+    await screen.findByDisplayValue('Existing Title');
+    await user.type(screen.getByDisplayValue('Existing Title'), ' changed');
+    await user.click(screen.getByRole('button', { name: 'History' }));
+
+    expect(toastWarningMock).toHaveBeenCalledWith(
+      'Save your changes before opening version history.',
+    );
+  });
+
   it('loads the existing section into the form', async () => {
     renderForm();
 
@@ -144,7 +166,7 @@ describe('EditCmsSectionForm', () => {
     ).toBeInTheDocument();
   });
 
-  it('saves section metadata and both language translations on Save Changes', async () => {
+  it('saves section metadata and both language translations in exactly one combined call', async () => {
     const user = userEvent.setup();
     renderForm();
 
@@ -154,30 +176,24 @@ describe('EditCmsSectionForm', () => {
     await user.click(saveButton);
 
     await waitFor(() => {
-      expect(updateCmsSectionMock).toHaveBeenCalledWith(
+      expect(saveCmsSectionMock).toHaveBeenCalledWith(
         'section-1',
         expect.objectContaining({
-          pageKey: 'Home',
-          sectionKey: 'home-hero',
-          sectionType: 'Hero',
-          displayOrder: 1,
-          primaryMediaId: 'media-1',
+          section: expect.objectContaining({
+            pageKey: 'Home',
+            sectionKey: 'home-hero',
+            sectionType: 'Hero',
+            displayOrder: 1,
+            primaryMediaId: 'media-1',
+          }),
+          translations: {
+            EN: expect.objectContaining({ title: 'Existing Title' }),
+            KM: expect.objectContaining({ title: null, contentJson: {} }),
+          },
         }),
       );
     });
-
-    await waitFor(() => {
-      expect(upsertCmsSectionTranslationMock).toHaveBeenCalledWith(
-        'section-1',
-        'EN',
-        expect.objectContaining({ title: 'Existing Title' }),
-      );
-      expect(upsertCmsSectionTranslationMock).toHaveBeenCalledWith(
-        'section-1',
-        'KM',
-        expect.objectContaining({ title: null, contentJson: {} }),
-      );
-    });
+    expect(saveCmsSectionMock).toHaveBeenCalledTimes(1);
   });
 
   it('publishes the section via the status action', async () => {
@@ -206,16 +222,18 @@ describe('EditCmsSectionForm', () => {
     await user.click(saveButton);
 
     await waitFor(() => {
-      expect(updateCmsSectionMock).toHaveBeenCalledWith(
+      expect(saveCmsSectionMock).toHaveBeenCalledWith(
         'section-1',
-        expect.objectContaining({ primaryMediaId: null }),
+        expect.objectContaining({
+          section: expect.objectContaining({ primaryMediaId: null }),
+        }),
       );
     });
   });
 
   it('shows a server error banner when saving fails', async () => {
     const user = userEvent.setup();
-    updateCmsSectionMock.mockRejectedValue(new Error('boom'));
+    saveCmsSectionMock.mockRejectedValue(new Error('boom'));
     renderForm();
 
     await screen.findByDisplayValue('Existing Title');
@@ -280,7 +298,7 @@ describe('EditCmsSectionForm', () => {
       // and an answer.") must not fire for a WATER section, even though its
       // sectionKey/sectionType coincidentally match home-faq/FAQ.
       await waitFor(() => {
-        expect(updateCmsSectionMock).toHaveBeenCalled();
+        expect(saveCmsSectionMock).toHaveBeenCalled();
       });
       expect(
         screen.queryByText('Each question needs both a question and an answer.'),
@@ -318,7 +336,7 @@ describe('EditCmsSectionForm', () => {
           'Each contact item needs a title, value, description, link, and action label.',
         ),
       ).toBeInTheDocument();
-      expect(updateCmsSectionMock).not.toHaveBeenCalled();
+      expect(saveCmsSectionMock).not.toHaveBeenCalled();
     });
 
     it('allows Save Changes for CONTACT_INFO once the item is complete', async () => {
@@ -355,7 +373,7 @@ describe('EditCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(updateCmsSectionMock).toHaveBeenCalled();
+        expect(saveCmsSectionMock).toHaveBeenCalled();
       });
       expect(
         screen.queryByText(
@@ -390,7 +408,7 @@ describe('EditCmsSectionForm', () => {
       expect(
         await screen.findByText('Button needs both text and a URL, or leave both blank.'),
       ).toBeInTheDocument();
-      expect(updateCmsSectionMock).not.toHaveBeenCalled();
+      expect(saveCmsSectionMock).not.toHaveBeenCalled();
     });
   });
 
@@ -418,7 +436,7 @@ describe('EditCmsSectionForm', () => {
       expect(
         await screen.findByText('Each item needs a title and description.'),
       ).toBeInTheDocument();
-      expect(updateCmsSectionMock).not.toHaveBeenCalled();
+      expect(saveCmsSectionMock).not.toHaveBeenCalled();
     });
 
     it('allows Save Changes for home-benefits once the card is complete', async () => {
@@ -442,7 +460,7 @@ describe('EditCmsSectionForm', () => {
       await user.click(saveButton);
 
       await waitFor(() => {
-        expect(updateCmsSectionMock).toHaveBeenCalled();
+        expect(saveCmsSectionMock).toHaveBeenCalled();
       });
       expect(
         screen.queryByText('Each item needs a title and description.'),
