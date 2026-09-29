@@ -468,7 +468,7 @@ export function SectionTypePreview({
   const badge = (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E3F7FA] px-2.5 py-1.5 text-[9px] font-extrabold tracking-wide text-[#007F95]">
       <span className="size-[7px] rounded-full" style={{ background: project.accent }} />
-      {project.label.toUpperCase()}
+      {(subtitle || project.label).toUpperCase()}
     </span>
   );
 
@@ -479,13 +479,6 @@ export function SectionTypePreview({
       const heroImageSrc =
         resolvePublicMediaUrl(firstValidHeroImageUrl(contentJson)) ?? mediaThumbSrc(primaryMedia);
 
-      // WASH and WATER both use "about-hero"/"contact-hero" sectionKeys for
-      // differently-shaped sections, so this must resolve against the
-      // current project's own guided-Hero set, not either project's
-      // unconditionally — otherwise widening WATER's set (or WASH's, later)
-      // would leak Hero-shaped fields into the other project's section
-      // sharing that key. Falls back to checking both sets when no `slug`
-      // is given (existing callers that don't have project context).
       const isHeroEditorSection = Boolean(
         sectionKey &&
         (slug === 'water'
@@ -532,11 +525,6 @@ export function SectionTypePreview({
             <h2 className="mt-4 text-[24px] leading-[1.12] tracking-tight text-[#173A52] md:text-[38px]">
               {title || emptyLabel}
             </h2>
-            {subtitle && (
-              <p className="mt-3 max-w-[560px] text-[13px] font-medium text-[#3D5066] md:text-[15px]">
-                {subtitle}
-              </p>
-            )}
             {description && (
               <p className="mt-3 max-w-[560px] text-[12px] leading-[1.7] text-[#5D6B82] md:text-[13px]">
                 {description}
@@ -615,11 +603,6 @@ export function SectionTypePreview({
               <h2 className="mt-4 text-[24px] leading-[1.15] tracking-tight text-[#173A52] md:text-[32px]">
                 {title || emptyLabel}
               </h2>
-              {subtitle && (
-                <p className="mt-2 text-[13px] font-medium text-[#3D5066] md:text-[14px]">
-                  {subtitle}
-                </p>
-              )}
               {description && (
                 <p className="mt-3 max-w-[500px] text-[12px] leading-[1.7] text-[#5D6B82] md:text-[13px]">
                   {description}
@@ -684,11 +667,6 @@ export function SectionTypePreview({
             <h2 className="mt-4 text-[24px] leading-[1.15] tracking-tight text-[#173A52] md:text-[32px]">
               {title || emptyLabel}
             </h2>
-            {subtitle && (
-              <p className="mt-2 text-[13px] font-medium text-[#3D5066] md:text-[14px]">
-                {subtitle}
-              </p>
-            )}
             {description && (
               <p className="mt-3 max-w-[500px] text-[12px] leading-[1.7] text-[#5D6B82] md:text-[13px]">
                 {description}
@@ -715,9 +693,6 @@ export function SectionTypePreview({
             <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
               {title || emptyLabel}
             </h2>
-            {subtitle && (
-              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
-            )}
             <div className="mt-6 flex flex-wrap gap-2">
               {productIds.length > 0 ? (
                 productIds.map((id, i) => (
@@ -750,7 +725,6 @@ export function SectionTypePreview({
           <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
             {title || emptyLabel}
           </h2>
-          {subtitle && <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>}
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
             {items.length > 0 ? (
               items.map((item, i) => (
@@ -801,7 +775,6 @@ export function SectionTypePreview({
               emptyLabel={emptyLabel}
             />
           </h2>
-          {subtitle && <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>}
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
             {items.length > 0 ? (
               items.map((item, i) => (
@@ -837,7 +810,6 @@ export function SectionTypePreview({
           <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
             {title || emptyLabel}
           </h2>
-          {subtitle && <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>}
           <div className="mt-6 space-y-3">
             {faqs.length > 0 ? (
               faqs.map((faq, i) => (
@@ -879,9 +851,6 @@ export function SectionTypePreview({
             <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
               {title || emptyLabel}
             </h2>
-            {subtitle && (
-              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
-            )}
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
               {items.length > 0 ? (
                 items.map((item, i) => {
@@ -955,9 +924,6 @@ export function SectionTypePreview({
               <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
                 {title || emptyLabel}
               </h2>
-              {subtitle && (
-                <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
-              )}
               {(addressLine1 || addressLine2) && (
                 <p className="mt-2 text-[11px] leading-[1.6] text-[#5D6B82]">
                   {addressLine1}
@@ -1042,11 +1008,6 @@ export function SectionTypePreview({
             <h2 className="mt-4 text-[24px] leading-[1.15] tracking-tight text-[#173A52] md:text-[32px]">
               {title || emptyLabel}
             </h2>
-            {subtitle && (
-              <p className="mt-2 text-[13px] font-medium text-[#3D5066] md:text-[14px]">
-                {subtitle}
-              </p>
-            )}
             {description && (
               <p className="mt-3 max-w-[400px] text-[12px] leading-[1.7] text-[#5D6B82] md:text-[13px]">
                 {description}
@@ -1106,7 +1067,6 @@ export function SectionTypePreview({
               emptyLabel={emptyLabel}
             />
           </h2>
-          {subtitle && <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>}
           {coverageText && (
             <p className="mt-3 max-w-[560px] text-[12px] leading-[1.7] text-[#5D6B82]">
               {coverageText}
@@ -1158,9 +1118,6 @@ export function SectionTypePreview({
             <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
               {title || emptyLabel}
             </h2>
-            {subtitle && (
-              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
-            )}
             {description && (
               <p className="mt-3 max-w-[560px] text-[12px] leading-[1.7] text-[#5D6B82]">
                 {description}
@@ -1254,9 +1211,6 @@ export function SectionTypePreview({
                 emptyLabel={emptyLabel}
               />
             </h2>
-            {subtitle && (
-              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
-            )}
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
               {testimonials.length > 0 ? (
                 testimonials.map((item, i) => (
@@ -1388,9 +1342,6 @@ export function SectionTypePreview({
             <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
               {title || emptyLabel}
             </h2>
-            {subtitle && (
-              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
-            )}
             {description && (
               <p className="mt-3 max-w-[560px] text-[12px] leading-[1.7] text-[#5D6B82]">
                 {description}
@@ -1432,9 +1383,6 @@ export function SectionTypePreview({
             <h2 className="mt-4 text-[22px] font-bold tracking-tight text-[#173A52] md:text-[30px]">
               {title || emptyLabel}
             </h2>
-            {subtitle && (
-              <p className="mt-2 text-[12px] text-[#5D6B82] md:text-[13px]">{subtitle}</p>
-            )}
             {hasAnyImage ? (
               <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {images.map((image, i) => {
@@ -1481,11 +1429,6 @@ export function SectionTypePreview({
               emptyLabel={emptyLabel}
             />
           </h2>
-          {subtitle && (
-            <p className="mt-2 max-w-[500px] text-[13px] font-medium text-[#3D5066] md:text-[14px]">
-              {subtitle}
-            </p>
-          )}
           {description && (
             <p className="mt-3 max-w-[500px] text-[12px] leading-[1.7] text-[#5D6B82] md:text-[13px]">
               {description}
@@ -1520,9 +1463,6 @@ export function SectionTypePreview({
                 emptyLabel={emptyLabel}
               />
             </h2>
-            {subtitle && (
-              <p className="mt-2 text-[13px] text-[#B3D4FF] md:text-[14px]">{subtitle}</p>
-            )}
             {description && (
               <p className="mt-3 text-[12px] leading-[1.7] text-[#D6E8FF] md:text-[13px]">
                 {description}
@@ -1555,11 +1495,6 @@ export function SectionTypePreview({
             <h2 className="mt-4 text-[24px] leading-[1.12] tracking-tight text-[#173A52] md:text-[38px]">
               {title || emptyLabel}
             </h2>
-            {subtitle && (
-              <p className="mt-3 text-[13px] font-medium text-[#3D5066] md:text-[15px]">
-                {subtitle}
-              </p>
-            )}
             {description && (
               <p className="mt-3 max-w-[600px] text-[12px] leading-[1.7] text-[#5D6B82] md:text-[13px]">
                 {description}
