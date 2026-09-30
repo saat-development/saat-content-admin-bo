@@ -39,7 +39,8 @@ const baseSettings: SiteSettings = {
   addressText: 'Phnom Penh, Cambodia',
   socialLinks: { facebook: 'https://facebook.com/saatwater' },
   defaultLanguage: 'EN',
-  footerText: 'Trusted clean-water solutions.',
+  footerTextEn: 'Trusted clean-water solutions.',
+  footerTextKm: 'ដំណោះស្រាយទឹកស្អាតដែលអាចទុកចិត្តបាន។',
   maintenanceMode: false,
   updatedBy: null,
   createdAt: '2026-08-01T00:00:00.000Z',
@@ -158,6 +159,26 @@ describe('SiteSettingsContent', () => {
     });
   });
 
+  it('preserves default language management and submits only the changed language', async () => {
+    const user = userEvent.setup();
+    updateSiteSettingsMock.mockResolvedValue({ ...baseSettings, defaultLanguage: 'KM' });
+
+    renderContent();
+
+    await screen.findByDisplayValue('SAAT Water');
+    await user.click(screen.getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Khmer' }));
+
+    const [saveButton] = screen.getAllByRole('button', { name: 'Save Settings' });
+    await user.click(saveButton);
+
+    await waitFor(() => {
+      expect(updateSiteSettingsMock).toHaveBeenCalledWith('WATER', {
+        defaultLanguage: 'KM',
+      });
+    });
+  });
+
   it('does not overwrite an unsaved edit when the settings query refetches in the background', async () => {
     const user = userEvent.setup();
     const { queryClient } = renderContent();
@@ -177,6 +198,36 @@ describe('SiteSettingsContent', () => {
     });
 
     expect(screen.getByDisplayValue('My unsaved footer edit')).toBeInTheDocument();
+  });
+
+  it('loads and submits English and Khmer footer text separately', async () => {
+    const user = userEvent.setup();
+    updateSiteSettingsMock.mockResolvedValue({
+      ...baseSettings,
+      footerTextEn: 'Updated English footer',
+      footerTextKm: 'Updated Khmer footer',
+    });
+
+    renderContent();
+
+    const englishFooter = await screen.findByDisplayValue('Trusted clean-water solutions.');
+    await user.clear(englishFooter);
+    await user.type(englishFooter, 'Updated English footer');
+
+    await user.click(screen.getByRole('tab', { name: /Khmer/ }));
+    const khmerFooter = await screen.findByDisplayValue('ដំណោះស្រាយទឹកស្អាតដែលអាចទុកចិត្តបាន។');
+    await user.clear(khmerFooter);
+    await user.type(khmerFooter, 'Updated Khmer footer');
+
+    const [saveButton] = screen.getAllByRole('button', { name: 'Save Settings' });
+    await user.click(saveButton);
+
+    await waitFor(() => {
+      expect(updateSiteSettingsMock).toHaveBeenCalledWith('WATER', {
+        footerTextEn: 'Updated English footer',
+        footerTextKm: 'Updated Khmer footer',
+      });
+    });
   });
 
   it('lets the admin pick a logo from the media library and marks the form dirty', async () => {

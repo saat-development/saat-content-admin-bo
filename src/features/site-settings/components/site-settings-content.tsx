@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { PROJECTS, type ProjectSlug } from '@/lib/projects';
 import { cn } from '@/lib/utils';
@@ -51,13 +52,9 @@ type FormValues = {
   tiktok: string;
   youtube: string;
   defaultLanguage: SiteSettingsLanguage;
-  footerText: string;
+  footerTextEn: string;
+  footerTextKm: string;
   maintenanceMode: boolean;
-};
-
-const LANGUAGE_LABELS: Record<SiteSettingsLanguage, string> = {
-  EN: 'English',
-  KM: 'Khmer',
 };
 
 const urlOrEmpty = z
@@ -86,9 +83,15 @@ const formSchema = z.object({
   tiktok: urlOrEmpty,
   youtube: urlOrEmpty,
   defaultLanguage: z.enum(['EN', 'KM']),
-  footerText: z.string().trim().max(2000, 'Must be 2000 characters or fewer'),
+  footerTextEn: z.string().trim().max(2000, 'Must be 2000 characters or fewer'),
+  footerTextKm: z.string().trim().max(2000, 'Must be 2000 characters or fewer'),
   maintenanceMode: z.boolean(),
 });
+
+const LANGUAGE_LABELS: Record<SiteSettingsLanguage, string> = {
+  EN: 'English',
+  KM: 'Khmer',
+};
 
 function toFormValues(settings: SiteSettings | null, fallbackBrandName: string): FormValues {
   return {
@@ -101,7 +104,8 @@ function toFormValues(settings: SiteSettings | null, fallbackBrandName: string):
     tiktok: settings?.socialLinks.tiktok ?? '',
     youtube: settings?.socialLinks.youtube ?? '',
     defaultLanguage: settings?.defaultLanguage ?? 'KM',
-    footerText: settings?.footerText ?? '',
+    footerTextEn: settings?.footerTextEn ?? settings?.footerText ?? '',
+    footerTextKm: settings?.footerTextKm ?? '',
     maintenanceMode: settings?.maintenanceMode ?? false,
   };
 }
@@ -286,8 +290,11 @@ export function SiteSettingsContent({ slug }: { slug: ProjectSlug }) {
     if (isCreating || dirtyFields.defaultLanguage) {
       payload.defaultLanguage = formValues.defaultLanguage;
     }
-    if (isCreating || dirtyFields.footerText) {
-      payload.footerText = formValues.footerText.trim() || null;
+    if (isCreating || dirtyFields.footerTextEn) {
+      payload.footerTextEn = formValues.footerTextEn.trim() || null;
+    }
+    if (isCreating || dirtyFields.footerTextKm) {
+      payload.footerTextKm = formValues.footerTextKm.trim() || null;
     }
     if (isCreating || dirtyFields.maintenanceMode) {
       payload.maintenanceMode = formValues.maintenanceMode;
@@ -366,7 +373,7 @@ export function SiteSettingsContent({ slug }: { slug: ProjectSlug }) {
             </span>
           </div>
           <p className="text-saat-muted mt-1.5 text-xs">
-            Manage public website branding, contact information, language and footer settings.
+            Manage public website branding, contact information and footer settings.
           </p>
         </div>
 
@@ -500,9 +507,9 @@ export function SiteSettingsContent({ slug }: { slug: ProjectSlug }) {
 
           <article className="border-saat-border rounded-[11px] border bg-white">
             <div className="border-b border-[#EDF0F4] px-[18px] py-4">
-              <h3 className="text-saat-ink text-sm font-semibold">Language &amp; Footer</h3>
+              <h3 className="text-saat-ink text-sm font-semibold">Footer</h3>
               <p className="text-saat-muted mt-1 text-[10px]">
-                Configure the default public language and common footer content.
+                Configure the common footer content shown across the public website.
               </p>
             </div>
             <div className="grid grid-cols-1 gap-[15px] p-[18px] sm:grid-cols-2">
@@ -531,14 +538,51 @@ export function SiteSettingsContent({ slug }: { slug: ProjectSlug }) {
                   )}
                 />
               </div>
+
               <div className="sm:col-span-2">
-                <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">Footer Text</Label>
-                <Textarea
-                  {...register('footerText')}
-                  rows={2}
-                  className="min-h-[70px] border-[#CAD2DE] text-[11px]"
-                />
-                <FieldError message={errors.footerText?.message} />
+                <Tabs defaultValue="EN">
+                  <TabsList
+                    variant="line"
+                    className="border-saat-border mb-4 w-1 justify-start gap-1 border-b"
+                  >
+                    <TabsTrigger value="EN">
+                      English{' '}
+                      <span className="text-saat-muted ml-1 rounded bg-[#EDF2F7] px-1.5 py-0.5 text-[9px]">
+                        EN
+                      </span>
+                    </TabsTrigger>
+                    <TabsTrigger value="KM">
+                      Khmer{' '}
+                      <span className="text-saat-muted ml-1 rounded bg-[#EDF2F7] px-1.5 py-0.5 text-[9px]">
+                        KM
+                      </span>
+                    </TabsTrigger>
+                  </TabsList>
+
+                  <TabsContent value="EN">
+                    <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                      Footer Text (English)
+                    </Label>
+                    <Textarea
+                      {...register('footerTextEn')}
+                      rows={3}
+                      className="min-h-[90px] border-[#CAD2DE] text-[11px]"
+                    />
+                    <FieldError message={errors.footerTextEn?.message} />
+                  </TabsContent>
+
+                  <TabsContent value="KM">
+                    <Label className="mb-1.5 text-[11px] font-bold text-[#44546F]">
+                      Footer Text (Khmer)
+                    </Label>
+                    <Textarea
+                      {...register('footerTextKm')}
+                      rows={3}
+                      className="min-h-[90px] border-[#CAD2DE] text-[11px]"
+                    />
+                    <FieldError message={errors.footerTextKm?.message} />
+                  </TabsContent>
+                </Tabs>
               </div>
             </div>
           </article>

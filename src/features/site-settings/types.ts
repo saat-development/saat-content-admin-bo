@@ -26,7 +26,10 @@ export type SiteSettings = {
   addressText: string | null;
   socialLinks: SocialLinks;
   defaultLanguage: SiteSettingsLanguage;
-  footerText: string | null;
+  footerTextEn: string | null;
+  footerTextKm: string | null;
+  /** @deprecated Use footerTextEn instead. */
+  footerText?: string | null;
   maintenanceMode: boolean;
   updatedBy: string | null;
   createdAt: string;
@@ -42,6 +45,7 @@ export type UpdateSiteSettingsInput = Partial<{
   addressText: string | null;
   socialLinks: SocialLinks;
   defaultLanguage: SiteSettingsLanguage;
-  footerText: string | null;
+  footerTextEn: string | null;
+  footerTextKm: string | null;
   maintenanceMode: boolean;
 }>;
